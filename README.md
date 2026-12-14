@@ -263,7 +263,7 @@ What honest-lint adds is the layer above the sentence: is there evidence, is the
 
 "AI detector" services are a different thing again. honest-lint does not guess who or what wrote a text. It fails specific, checkable problems, whoever typed them.
 
-Competitor notes are from each project's own repository as of December 2026.
+Competitor notes were written in December 2026. Each project's description and licence were checked against its repository; the remarks on what each does well are our own reading, so corrections are welcome.
 
 ## Limits
 
@@ -284,4 +284,4 @@ Bug reports, false positives and new rules are welcome. See [CONTRIBUTING.md](CO
 
 ---
 
-Built by [Victor Studios](https://victorstudios.org). honest-lint is extracted from the content gate that every article on our own sites, including [Snoutdex](https://snoutdex.io), Earndex, Study Tools and Energy Tools, has to pass before it is published.
+Built by [Victor Studios](https://victorstudios.org). honest-lint is extracted from the content gate that every article on our own sites, including [Snoutdex](https://snoutdex.io), [Earndex](https://earndex.blog), [Studydex](https://studydex.blog) and [Energydex](https://energydex.blog), has to pass before it is published.
