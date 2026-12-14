@@ -284,4 +284,4 @@ Bug reports, false positives and new rules are welcome. See [CONTRIBUTING.md](CO
 
 ---
 
-Built by [Victor Studios](https://victorstudios.org). honest-lint is extracted from the content gate that every article on our own sites, including [Snoutdex](https://snoutdex.io), [Earndex](https://earndex.blog), [Studydex](https://studydex.blog) and [Energydex](https://energydex.blog), has to pass before it is published.
+Built by [Victor Studios](https://vstd.io). honest-lint is extracted from the content gate that every article on our own sites, including [Snoutdex](https://snoutdex.io), [Earndex](https://earndex.blog), [Studydex](https://studydex.blog) and [Energydex](https://energydex.blog), has to pass before it is published.
