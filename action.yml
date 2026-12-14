@@ -1,0 +1,30 @@
+name: "honest-lint"
+description: "Check markdown articles for real sources, enough depth, stock phrasing, stale prices, near-duplicate pages and made-up coupon codes."
+author: "Victor Studios"
+branding:
+  icon: "check-circle"
+  color: "green"
+inputs:
+  paths:
+    description: "Files and folders to check, one per line. Default: the whole repository."
+    required: false
+    default: "."
+  config:
+    description: "Path to a config file. Default: honest-lint.config.mjs, .js or .json in the repository root."
+    required: false
+  max-warnings:
+    description: "Fail when there are more warnings than this. Default: warnings never fail the job."
+    required: false
+  now:
+    description: "Treat this date (YYYY-MM-DD) as today, for repeatable freshness checks. Default: the real date."
+    required: false
+outputs:
+  errors:
+    description: "Number of errors found."
+  warnings:
+    description: "Number of warnings found."
+  files:
+    description: "Number of files checked."
+runs:
+  using: "node24"
+  main: "dist/action.mjs"
