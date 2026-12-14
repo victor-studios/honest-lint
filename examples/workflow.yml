@@ -1,0 +1,21 @@
+# Lint articles on every pull request that touches them.
+# Copy to .github/workflows/honest-lint.yml.
+name: Content checks
+
+on:
+  pull_request:
+    paths:
+      - "content/**"
+      - "honest-lint.config.*"
+
+permissions:
+  contents: read
+
+jobs:
+  honest-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: victor-studios/honest-lint@v0
+        with:
+          paths: content

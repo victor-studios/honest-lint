@@ -1,0 +1,66 @@
+{
+  "name": "@victor-studios/honest-lint",
+  "version": "0.1.0",
+  "description": "A linter for markdown articles that checks evidence, not just wording: real sources, minimum depth, stock AI phrasing, fake first-hand claims, stale prices, near-duplicate pages and made-up coupon codes.",
+  "license": "MIT",
+  "author": "Victor Studios (https://victorstudios.org)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victor-studios/honest-lint.git"
+  },
+  "homepage": "https://github.com/victor-studios/honest-lint#readme",
+  "bugs": "https://github.com/victor-studios/honest-lint/issues",
+  "keywords": [
+    "markdown",
+    "lint",
+    "content",
+    "seo",
+    "sources",
+    "citations",
+    "duplicate-content",
+    "ai-writing",
+    "prose",
+    "github-action"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "bin": {
+    "honest-lint": "lib/cli.js"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "docs"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "npm run build:lib && npm run build:action",
+    "build:lib": "tsc -p tsconfig.build.json",
+    "build:action": "esbuild src/action-main.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/action.mjs --legal-comments=none",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepack": "npm run build:lib"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
