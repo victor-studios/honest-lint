@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "A linter for markdown articles that checks evidence, not just wording: real sources, minimum depth, stock AI phrasing, fake first-hand claims, stale prices, near-duplicate pages and made-up coupon codes.",
   "license": "MIT",
-  "author": "Victor Studios (https://vstd.io)",
+  "author": "Victor Studios (https://github.com/victor-studios)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/victor-studios/honest-lint.git"

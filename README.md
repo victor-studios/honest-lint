@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/victor-studios/honest-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/victor-studios/honest-lint/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victor-studios/honest-lint/badge)](https://scorecard.dev/viewer/?uri=github.com/victor-studios/honest-lint)
 
 A linter for markdown articles that checks **evidence and substance, not just wording**.
 
@@ -298,4 +299,4 @@ Bug reports, false positives and new rules are welcome. See [CONTRIBUTING.md](CO
 
 ---
 
-Built by [Victor Studios](https://vstd.io). honest-lint is extracted from the content gate that every article on our own sites, including [Snoutdex](https://snoutdex.io), [Earndex](https://earndex.blog), [Studydex](https://studydex.blog) and [Energydex](https://energydex.blog), has to pass before it is published.
+Built by [Victor Studios](https://github.com/victor-studios). Documentation: [victor-studios.github.io/open-source](https://victor-studios.github.io/open-source/packages/honest-lint). honest-lint is extracted from the content gate that every article on our own sites has to pass before it is published.
