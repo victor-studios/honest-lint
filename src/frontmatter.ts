@@ -27,7 +27,10 @@ export interface Frontmatter {
 }
 
 function scalar(raw: string): unknown {
-  const text = raw.trim();
+  let text = raw.trim();
+  // A quoted value may be followed by a comment: `title: "Hello" # draft`.
+  const commented = text.match(/^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#.*$/);
+  if (commented) text = commented[1] as string;
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
     return text.slice(1, -1).replace(/\\(["\\nt])/g, (_, char: string) => (char === "n" ? "\n" : char === "t" ? "\t" : char));
   }

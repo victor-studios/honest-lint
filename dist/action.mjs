@@ -528,7 +528,9 @@ var FrontmatterError = class extends Error {
   }
 };
 function scalar(raw) {
-  const text2 = raw.trim();
+  let text2 = raw.trim();
+  const commented = text2.match(/^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#.*$/);
+  if (commented) text2 = commented[1];
   if (text2.startsWith('"') && text2.endsWith('"') && text2.length >= 2) {
     return text2.slice(1, -1).replace(/\\(["\\nt])/g, (_, char) => char === "n" ? "\n" : char === "t" ? "	" : char);
   }
@@ -838,6 +840,11 @@ function sourceFromItem(item, line) {
   }
   if (typeof item === "object" && item !== null) {
     const map = item;
+    const entries = Object.entries(map);
+    const [[onlyKey, onlyValue] = []] = entries.length === 1 ? [entries[0]] : [];
+    if (onlyKey !== void 0 && typeof onlyValue === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(onlyValue.trim())) {
+      return { url: onlyValue.trim(), name: onlyKey, line, from: "frontmatter" };
+    }
     const url = [map.url, map.href, map.link].find((value2) => typeof value2 === "string");
     const name = [map.name, map.title, map.label, map.publisher].find((value2) => typeof value2 === "string");
     return { url: url?.trim() ?? "", name: name?.trim(), line, from: "frontmatter" };
@@ -1434,7 +1441,8 @@ import { join as join2, relative, resolve as resolve2, sep } from "node:path";
 var posix = (path) => path.split(sep).join("/");
 function findFiles(paths, config, cwd = process.cwd()) {
   const include = config.include.map(globToRegExp);
-  const exclude = config.exclude.map(globToRegExp);
+  const builtin = config.exclude.filter((glob) => DEFAULT_EXCLUDE.includes(glob)).map(globToRegExp);
+  const exclude = config.exclude.filter((glob) => !DEFAULT_EXCLUDE.includes(glob)).map(globToRegExp);
   const matches = (list, path) => list.some((pattern) => pattern.test(path) || pattern.test(`/${path}`.slice(1)));
   const found = /* @__PURE__ */ new Set();
   for (const given of paths.length > 0 ? paths : ["."]) {
@@ -1450,7 +1458,7 @@ function findFiles(paths, config, cwd = process.cwd()) {
       const fromCwd = posix(relative(cwd, full));
       const fromGiven = posix(relative(absolute, full));
       const included = matches(include, fromCwd) || matches(include, fromGiven);
-      const excluded = matches(exclude, fromCwd) || matches(exclude, fromGiven) || matches(exclude, `x/${fromGiven}`);
+      const excluded = matches(exclude, fromCwd) || matches(exclude, fromGiven) || matches(exclude, `x/${fromGiven}`) || matches(builtin, `x/${fromGiven}`);
       if (included && !excluded) found.add(fromCwd);
     }
   }
@@ -1485,7 +1493,7 @@ async function runAction(io) {
     const paths = getInput(env, "paths").split(/\r?\n/).map((path) => path.trim()).filter(Boolean);
     const maxWarningsInput = getInput(env, "max-warnings");
     const maxWarnings = maxWarningsInput === "" ? Number.POSITIVE_INFINITY : Number(maxWarningsInput);
-    if (Number.isNaN(maxWarnings) || maxWarnings < 0)
+    if (maxWarningsInput !== "" && (!Number.isInteger(maxWarnings) || maxWarnings < 0))
       throw new ConfigError(`max-warnings must be a whole number (got "${maxWarningsInput}")`);
     const nowInput = getInput(env, "now");
     const now = nowInput ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(nowInput) ? `${nowInput}T12:00:00Z` : nowInput) : void 0;

@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A quoted front matter value followed by a comment (`title: "Hello" # draft`) now loses its quotes and the comment.
+- A one-word source written as `- Reuters: https://example.com/a` is read as a name and a link, not reported as a source with no URL.
+- Naming a folder outside the working folder (`../site/content`) or a dot folder (`.content`) now lints it. The built-in skips for dot folders, `node_modules` and `README.md` apply inside the folder you name, not to the path leading to it.
+- The Action's `max-warnings` input rejects values that are not whole numbers.
+
 ## [0.1.0] - 2026-12-15
 
 First release.

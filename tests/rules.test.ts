@@ -99,6 +99,12 @@ describe("sources", () => {
     expect(messages(post({ sources: THREE_SOURCES }), { rule })).toEqual([]);
   });
 
+  it('reads a one-word "Name: url" source as a name and a link, not as an empty source', () => {
+    const sources = ["Reuters: https://www.reuters.com/a", "Example.gov: https://example.gov/b", "https://example.org/c"];
+    expect(messages(post({ sources }), { rule: "sources/min-count" })).toEqual([]);
+    expect(messages(post({ sources }), { rule: "sources/https-only" })).toEqual([]);
+  });
+
   it("counts a URL once, however often it is listed", () => {
     const body = `${words(900)}\n\n## Sources\n\n- https://example.org/a\n- https://example.org/a\n`;
     expect(
