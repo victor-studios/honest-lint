@@ -17,7 +17,8 @@ and coupon codes that are not on your list. With no path it checks the current f
 
 Options:
   -c, --config <file>     Config file (default: honest-lint.config.mjs, .js or .json)
-  -f, --format <name>     Output: pretty (default), json or github (workflow annotations)
+  -f, --format <name>     Output: pretty (default), summary (findings counted by rule),
+                          json or github (workflow annotations)
       --rule <id=level>   Set one rule to error, warn or off. Repeatable.
       --max-warnings <n>  Exit 1 when there are more than n warnings (default: no limit)
       --quiet             Show errors only
@@ -117,8 +118,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     }
 
     const kind = (values.format ?? "pretty") as OutputFormat;
-    if (!["pretty", "json", "github"].includes(kind))
-      throw new UsageError(`--format must be pretty, json or github (got "${values.format}")`);
+    if (!["pretty", "summary", "json", "github"].includes(kind))
+      throw new UsageError(`--format must be pretty, summary, json or github (got "${values.format}")`);
     const rules: Record<string, RuleSetting> = {};
     for (const item of values.rule ?? []) {
       const match = item.match(/^([^=]+)=(error|warn|off)$/);
@@ -146,7 +147,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     if (result.files === 0)
       throw new UsageError(`No markdown files found in ${positionals.length > 0 ? positionals.join(", ") : "the current folder"}`);
     const { configFile: _configFile, ...lintResult } = result;
-    const color = kind === "pretty" && !values["no-color"] && io.isTTY === true && !io.env?.NO_COLOR;
+    const color = (kind === "pretty" || kind === "summary") && !values["no-color"] && io.isTTY === true && !io.env?.NO_COLOR;
     io.out(format(lintResult, kind, { color, quiet: values.quiet }));
     return result.errors > 0 || result.warnings > maxWarnings ? 1 : 0;
   } catch (error) {

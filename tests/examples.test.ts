@@ -24,6 +24,7 @@ describe("examples", () => {
       [
         "codes/unlisted",
         "depth/min-words",
+        "frontmatter/description-length",
         "depth/own-work",
         "freshness/stale-prices",
         "phrases/stock",

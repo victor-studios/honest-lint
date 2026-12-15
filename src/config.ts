@@ -74,7 +74,15 @@ export function defaultConfig(): ResolvedConfig {
   const config: ResolvedConfig = {
     include: ["**/*.md", "**/*.mdx", "**/*.markdown"],
     exclude: [...DEFAULT_EXCLUDE],
-    fields: { format: "format", slug: "slug", sources: "sources", date: "date", updated: "updated", checked: "checked" },
+    fields: {
+      format: "format",
+      slug: "slug",
+      sources: "sources",
+      date: "date",
+      updated: "updated",
+      checked: "checked",
+      description: "description",
+    },
     requiredFields: ["title", "description", "date"],
     defaultFormat: "guide",
     formats: structuredClone(DEFAULT_FORMATS) as Record<string, FormatRules>,
@@ -88,6 +96,7 @@ export function defaultConfig(): ResolvedConfig {
     phrases: { ban: [], allow: [] },
     duplicates: { threshold: 0.45, shingleSize: 5, minWords: 50 },
     freshness: { warnAfterDays: 60, errorAfterDays: 90 },
+    description: { minLength: 50, maxLength: 160 },
     codes: { allowed: [], allowedFile: null },
     slugs: { templatePatterns: [...DEFAULT_TEMPLATE_SLUGS] },
     rules: {},
@@ -109,6 +118,7 @@ const TOP_LEVEL = new Set<keyof Config>([
   "phrases",
   "duplicates",
   "freshness",
+  "description",
   "codes",
   "slugs",
   "rules",
@@ -187,7 +197,15 @@ export function resolveConfig(input: Config = {}, baseDir = process.cwd()): Reso
   if (input.exclude !== undefined) config.exclude = [...DEFAULT_EXCLUDE, ...strings(input.exclude, "exclude")];
   if (input.requiredFields !== undefined) config.requiredFields = strings(input.requiredFields, "requiredFields");
   if (input.defaultFormat !== undefined) config.defaultFormat = text(input.defaultFormat, "defaultFormat");
-  section(config.fields, input.fields, "fields", { format: text, slug: text, sources: text, date: text, updated: text, checked: text });
+  section(config.fields, input.fields, "fields", {
+    format: text,
+    slug: text,
+    sources: text,
+    date: text,
+    updated: text,
+    checked: text,
+    description: text,
+  });
 
   if (input.formats !== undefined) {
     if (!isObject(input.formats)) throw new ConfigError("formats must be an object of format name to rules");
@@ -223,6 +241,15 @@ export function resolveConfig(input: Config = {}, baseDir = process.cwd()): Reso
     warnAfterDays: (value, name) => number(value, name, 0),
     errorAfterDays: (value, name) => number(value, name, 0),
   });
+  section(config.description, input.description, "description", {
+    minLength: (value, name) => number(value, name, 0),
+    maxLength: (value, name) => number(value, name, 1),
+  });
+  if (config.description.minLength > config.description.maxLength) {
+    throw new ConfigError(
+      `description.minLength (${config.description.minLength}) must not be more than description.maxLength (${config.description.maxLength})`,
+    );
+  }
   section(config.codes, input.codes, "codes", {
     allowed: strings,
     allowedFile: (value, name) => (value === null ? null : text(value, name)),

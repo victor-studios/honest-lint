@@ -229,7 +229,15 @@ function defaultConfig() {
   const config = {
     include: ["**/*.md", "**/*.mdx", "**/*.markdown"],
     exclude: [...DEFAULT_EXCLUDE],
-    fields: { format: "format", slug: "slug", sources: "sources", date: "date", updated: "updated", checked: "checked" },
+    fields: {
+      format: "format",
+      slug: "slug",
+      sources: "sources",
+      date: "date",
+      updated: "updated",
+      checked: "checked",
+      description: "description"
+    },
     requiredFields: ["title", "description", "date"],
     defaultFormat: "guide",
     formats: structuredClone(DEFAULT_FORMATS),
@@ -243,6 +251,7 @@ function defaultConfig() {
     phrases: { ban: [], allow: [] },
     duplicates: { threshold: 0.45, shingleSize: 5, minWords: 50 },
     freshness: { warnAfterDays: 60, errorAfterDays: 90 },
+    description: { minLength: 50, maxLength: 160 },
     codes: { allowed: [], allowedFile: null },
     slugs: { templatePatterns: [...DEFAULT_TEMPLATE_SLUGS] },
     rules: {},
@@ -263,6 +272,7 @@ var TOP_LEVEL = /* @__PURE__ */ new Set([
   "phrases",
   "duplicates",
   "freshness",
+  "description",
   "codes",
   "slugs",
   "rules",
@@ -319,7 +329,15 @@ function resolveConfig(input = {}, baseDir = process.cwd()) {
   if (input.exclude !== void 0) config.exclude = [...DEFAULT_EXCLUDE, ...strings(input.exclude, "exclude")];
   if (input.requiredFields !== void 0) config.requiredFields = strings(input.requiredFields, "requiredFields");
   if (input.defaultFormat !== void 0) config.defaultFormat = text(input.defaultFormat, "defaultFormat");
-  section(config.fields, input.fields, "fields", { format: text, slug: text, sources: text, date: text, updated: text, checked: text });
+  section(config.fields, input.fields, "fields", {
+    format: text,
+    slug: text,
+    sources: text,
+    date: text,
+    updated: text,
+    checked: text,
+    description: text
+  });
   if (input.formats !== void 0) {
     if (!isObject(input.formats)) throw new ConfigError("formats must be an object of format name to rules");
     for (const [name, rules] of Object.entries(input.formats)) {
@@ -353,6 +371,15 @@ function resolveConfig(input = {}, baseDir = process.cwd()) {
     warnAfterDays: (value2, name) => number(value2, name, 0),
     errorAfterDays: (value2, name) => number(value2, name, 0)
   });
+  section(config.description, input.description, "description", {
+    minLength: (value2, name) => number(value2, name, 0),
+    maxLength: (value2, name) => number(value2, name, 1)
+  });
+  if (config.description.minLength > config.description.maxLength) {
+    throw new ConfigError(
+      `description.minLength (${config.description.minLength}) must not be more than description.maxLength (${config.description.maxLength})`
+    );
+  }
   section(config.codes, input.codes, "codes", {
     allowed: strings,
     allowedFile: (value2, name) => value2 === null ? null : text(value2, name)
@@ -470,6 +497,10 @@ function summaryLine(result) {
   const files = new Set(result.findings.map((finding) => finding.file)).size;
   return `${plural(result.findings.length, "problem")} (${plural(result.errors, "error")}, ${plural(result.warnings, "warning")}) in ${files} of ${plural(result.files, "file")}`;
 }
+function lastLine(result, paint) {
+  const summary = summaryLine(result);
+  return result.errors > 0 ? paint(31, `\u2716 ${summary}`) : result.warnings > 0 ? paint(33, `\u26A0 ${summary}`) : paint(32, `\u2714 ${summary}`);
+}
 function formatPretty(result, options = {}) {
   const paint = (code, text2) => options.color ? `\x1B[${code}m${text2}\x1B[0m` : text2;
   const findings = options.quiet ? result.findings.filter((finding) => finding.severity === "error") : result.findings;
@@ -483,8 +514,7 @@ function formatPretty(result, options = {}) {
     }
     lines.push("");
   }
-  const summary = summaryLine(result);
-  lines.push(result.errors > 0 ? paint(31, `\u2716 ${summary}`) : result.warnings > 0 ? paint(33, `\u26A0 ${summary}`) : paint(32, `\u2714 ${summary}`));
+  lines.push(lastLine(result, paint));
   return lines.join("\n");
 }
 var escapeData = (text2) => text2.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -556,6 +586,11 @@ var indentOf = (line) => line.length - line.trimStart().length;
 var KEY = /^([A-Za-z_][\w.-]*)\s*:(?:\s+(.*)|\s*)$/;
 function parseFrontmatter(source) {
   const text2 = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const toml = text2.match(/^\+\+\+[ \t]*\n(?:([\s\S]*?)\n)?\+\+\+[ \t]*(?:\n|$)/);
+  if (toml) {
+    const consumed2 = toml[0];
+    return { ...parseToml(toml[1] ?? "", 2), body: text2.slice(consumed2.length), bodyLine: consumed2.split("\n").length };
+  }
   const match = text2.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
   if (!match) return { data: {}, body: text2, bodyLine: 1, lines: {}, itemLines: {} };
   const block = match[1] ?? "";
@@ -658,6 +693,168 @@ function parseFrontmatter(source) {
   const consumed = match[0];
   const bodyLine = consumed.split("\n").length;
   return { data, body: text2.slice(consumed.length), bodyLine, lines: fieldLines, itemLines };
+}
+var TOML_BARE_KEY = /^[A-Za-z0-9_-]+/;
+var TOML_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/i;
+var TOML_TIME = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+var TOML_INTEGER = /^[+-]?(?:0|[1-9](?:_?\d)*)$/;
+var TOML_RADIX = /^0(?:x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|o[0-7](?:_?[0-7])*|b[01](?:_?[01])*)$/;
+var TOML_FLOAT = /^[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?$/;
+var TOML_ESCAPES = { b: "\b", t: "	", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+function parseToml(block, firstLine) {
+  const data = {};
+  const fieldLines = {};
+  const itemLines = {};
+  let pos = 0;
+  const lineAt = (at) => {
+    let line = firstLine;
+    for (let i = 0; i < at && i < block.length; i += 1) if (block[i] === "\n") line += 1;
+    return line;
+  };
+  const fail = (message, at = pos) => {
+    throw new FrontmatterError(message, lineAt(at));
+  };
+  const lineText = (at) => {
+    const start = block.lastIndexOf("\n", at - 1) + 1;
+    const end = block.indexOf("\n", at);
+    return block.slice(start, end === -1 ? block.length : end).trim();
+  };
+  const skipSpaces = () => {
+    while (pos < block.length && (block[pos] === " " || block[pos] === "	")) pos += 1;
+  };
+  const skipComment = () => {
+    if (block[pos] === "#") while (pos < block.length && block[pos] !== "\n") pos += 1;
+  };
+  const skipBlank = () => {
+    for (; ; ) {
+      skipSpaces();
+      skipComment();
+      if (block[pos] !== "\n") return;
+      pos += 1;
+    }
+  };
+  const basicString = (multiline) => {
+    const close = multiline ? '"""' : '"';
+    pos += close.length;
+    if (multiline && block[pos] === "\n") pos += 1;
+    let out = "";
+    for (; ; ) {
+      if (pos >= block.length || !multiline && block[pos] === "\n") fail("a string is not closed");
+      if (block.startsWith(close, pos)) {
+        pos += close.length;
+        return out;
+      }
+      const char = block[pos];
+      if (char !== "\\") {
+        out += char;
+        pos += 1;
+        continue;
+      }
+      const next = block[pos + 1] ?? "";
+      if (multiline && /[ \t\n]/.test(next) && /^\\[ \t]*\n/.test(block.slice(pos))) {
+        pos += 1;
+        while (pos < block.length && /[ \t\n]/.test(block[pos])) pos += 1;
+        continue;
+      }
+      if (next === "u" || next === "U") {
+        const size = next === "u" ? 4 : 8;
+        const hex = block.slice(pos + 2, pos + 2 + size);
+        if (!new RegExp(`^[0-9A-Fa-f]{${size}}$`).test(hex)) fail(`bad escape \\${next}${hex}`);
+        out += String.fromCodePoint(Number.parseInt(hex, 16));
+        pos += 2 + size;
+        continue;
+      }
+      const escaped = TOML_ESCAPES[next];
+      if (escaped === void 0) fail(`bad escape \\${next}`);
+      out += escaped;
+      pos += 2;
+    }
+  };
+  const literalString = (multiline) => {
+    const close = multiline ? "'''" : "'";
+    pos += close.length;
+    if (multiline && block[pos] === "\n") pos += 1;
+    const end = block.indexOf(close, pos);
+    if (end === -1 || !multiline && block.slice(pos, end).includes("\n")) fail("a string is not closed");
+    const out = block.slice(pos, end);
+    pos = end + close.length;
+    return out;
+  };
+  const bareValue = () => {
+    const start = pos;
+    while (pos < block.length && !/[\s,\]#]/.test(block[pos])) pos += 1;
+    let token = block.slice(start, pos);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(token) && /^ \d{2}:/.test(block.slice(pos))) {
+      pos += 1;
+      while (pos < block.length && !/[\s,\]#]/.test(block[pos])) pos += 1;
+      token = block.slice(start, pos);
+    }
+    if (token === "true") return true;
+    if (token === "false") return false;
+    if (TOML_DATE.test(token) || TOML_TIME.test(token)) return token;
+    if (TOML_RADIX.test(token)) {
+      const radix = token[1] === "x" ? 16 : token[1] === "o" ? 8 : 2;
+      return Number.parseInt(token.slice(2).replace(/_/g, ""), radix);
+    }
+    if (TOML_INTEGER.test(token) || TOML_FLOAT.test(token)) return Number(token.replace(/_/g, ""));
+    if (/^[+-]?(?:inf|nan)$/.test(token)) return token.endsWith("nan") ? Number.NaN : token.startsWith("-") ? -Infinity : Infinity;
+    return fail(token ? `not a TOML value: ${token}` : `a value is missing: ${lineText(start)}`, start);
+  };
+  const parseValue = (positions) => {
+    if (block.startsWith('"""', pos)) return basicString(true);
+    if (block.startsWith("'''", pos)) return literalString(true);
+    if (block[pos] === '"') return basicString(false);
+    if (block[pos] === "'") return literalString(false);
+    if (block[pos] === "{") return fail("inline tables ({ ... }) in TOML front matter are not supported");
+    if (block[pos] !== "[") return bareValue();
+    pos += 1;
+    const items = [];
+    for (; ; ) {
+      skipBlank();
+      if (pos >= block.length) fail("an array is not closed");
+      if (block[pos] === "]") {
+        pos += 1;
+        return items;
+      }
+      positions?.push(lineAt(pos));
+      items.push(parseValue());
+      skipBlank();
+      if (block[pos] === ",") pos += 1;
+      else if (block[pos] !== "]") fail("expected , or ] in an array");
+    }
+  };
+  for (; ; ) {
+    skipBlank();
+    if (pos >= block.length) break;
+    const start = pos;
+    if (block[pos] === "[") {
+      fail(`TOML tables are not supported in front matter yet: ${lineText(start)}. Move the fields to the top level.`);
+    }
+    let key;
+    if (block[pos] === '"') key = basicString(false);
+    else if (block[pos] === "'") key = literalString(false);
+    else {
+      const bare = block.slice(pos).match(TOML_BARE_KEY);
+      if (!bare) fail(`not a "key = value" line: ${lineText(start)}`);
+      key = bare[0];
+      pos += key.length;
+    }
+    skipSpaces();
+    if (block[pos] === ".") fail(`dotted keys are not supported in front matter yet: ${lineText(start)}`);
+    if (block[pos] !== "=") fail(`not a "key = value" line: ${lineText(start)}`);
+    pos += 1;
+    skipSpaces();
+    if (key in data) fail(`duplicate field ${key}`, start);
+    fieldLines[key] = lineAt(start);
+    const positions = [];
+    const parsed = parseValue(positions);
+    data[key] = parsed;
+    if (Array.isArray(parsed)) itemLines[key] = positions;
+    skipSpaces();
+    skipComment();
+    if (pos < block.length && block[pos] !== "\n") fail(`unexpected text after the value of ${key}: ${lineText(pos)}`);
+  }
+  return { data, lines: fieldLines, itemLines };
 }
 
 // src/markdown.ts
@@ -861,7 +1058,9 @@ function parseDoc(path, raw, config) {
     if (!(error instanceof FrontmatterError)) throw error;
     frontmatterError = { message: error.message, line: error.line };
     const text2 = raw.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-    const end = text2.indexOf("\n---", 3);
+    const fence = text2.startsWith("+++") ? "+++" : "---";
+    const end = text2.indexOf(`
+${fence}`, 3);
     const consumed = end === -1 ? "" : text2.slice(0, text2.indexOf("\n", end + 1) + 1 || text2.length);
     fm = { data: {}, body: text2.slice(consumed.length), bodyLine: consumed.split("\n").length, lines: {}, itemLines: {} };
   }
@@ -1097,7 +1296,7 @@ var stalePrices = {
 // src/rules/frontmatter.ts
 var validFrontmatter = {
   id: "frontmatter/valid",
-  description: "The front matter must be readable: key: value lines, lists and quoted strings between --- lines.",
+  description: "The front matter must be readable: YAML between --- lines or TOML between +++ lines.",
   check(doc, ctx) {
     if (doc.frontmatterError)
       ctx.report({ message: `cannot read front matter: ${doc.frontmatterError.message}`, line: doc.frontmatterError.line });
@@ -1151,6 +1350,29 @@ var validDates = {
     const changed = days[updated];
     if (published && changed && changed < published) {
       ctx.report({ message: `"${updated}" (${changed}) is before "${date}" (${published})`, line: doc.fieldLine(updated) });
+    }
+  }
+};
+var descriptionLength = {
+  id: "frontmatter/description-length",
+  description: "The description should be one or two sentences: 50 to 160 characters by default.",
+  severity: "warn",
+  check(doc, ctx) {
+    const field = ctx.config.fields.description;
+    const value2 = doc.data[field];
+    if (typeof value2 !== "string" || !value2.trim()) return;
+    const length = [...value2.trim().replace(/\s+/g, " ")].length;
+    const { minLength, maxLength } = ctx.config.description;
+    if (length < minLength) {
+      ctx.report({
+        message: `"${field}" is ${length} characters: too short to say what the page covers (at least ${minLength})`,
+        line: doc.fieldLine(field)
+      });
+    } else if (length > maxLength) {
+      ctx.report({
+        message: `"${field}" is ${length} characters: too long for a search snippet (at most ${maxLength})`,
+        line: doc.fieldLine(field)
+      });
     }
   }
 };
@@ -1335,7 +1557,8 @@ var builtinRules = [
   validFrontmatter,
   requiredFields,
   knownFormat,
-  validDates
+  validDates,
+  descriptionLength
 ];
 
 // src/engine.ts

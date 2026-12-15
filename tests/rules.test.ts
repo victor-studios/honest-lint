@@ -470,6 +470,37 @@ describe("frontmatter rules", () => {
     expect(found.some((finding) => finding.ruleId === "frontmatter/required")).toBe(false);
   });
 
+  it("reads TOML front matter: a clean TOML post passes, and its findings keep their lines", () => {
+    const toml = [
+      "+++",
+      'title = "A sample post"',
+      'description = "What the sample post covers, and the sources it is based on."',
+      "date = 2026-06-01",
+      "sources = [",
+      ...THREE_SOURCES.map((url) => `  "${url}",`),
+      "]",
+      "+++",
+      "",
+      words(900),
+      "",
+    ].join("\n");
+    expect(findings(toml)).toEqual([]);
+    expect(findings(toml.replace("date = 2026-06-01", "date = 2026-07-01"), { rule: "frontmatter/dates" })).toMatchObject([
+      { line: 4, message: '"date" is in the future (2026-07-01)' },
+    ]);
+  });
+
+  it("reports a TOML table as unreadable front matter on its line and still checks the body", () => {
+    const content = `+++\ntitle = "A"\n[params]\nx = 1\n+++\n\n${words(10)} delve into\n`;
+    const found = findings(content);
+    expect(found.find((finding) => finding.ruleId === "frontmatter/valid")).toMatchObject({
+      line: 3,
+      message: expect.stringContaining("cannot read front matter: TOML tables are not supported"),
+    });
+    const stock = found.find((finding) => finding.ruleId === "phrases/stock");
+    expect(stock?.line).toBe(7);
+  });
+
   it("needs title, description and date by default", () => {
     const rule = "frontmatter/required";
     expect(messages(post({ title: null, description: null, date: null }), { rule })).toEqual([

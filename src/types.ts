@@ -139,6 +139,8 @@ export interface Config {
   phrases?: Partial<PhrasesConfig>;
   duplicates?: Partial<DuplicatesConfig>;
   freshness?: Partial<FreshnessConfig>;
+  /** Length bounds for the description field. */
+  description?: Partial<DescriptionConfig>;
   codes?: Partial<CodesConfig>;
   slugs?: Partial<SlugsConfig>;
   /** Severity per rule id: `error`, `warn` or `off`. */
@@ -159,6 +161,8 @@ export interface FieldNames {
   updated: string;
   /** The day the facts were last checked against their sources. */
   checked: string;
+  /** The summary shown in search results and link previews. */
+  description: string;
 }
 
 export interface SourcesConfig {
@@ -197,6 +201,13 @@ export interface FreshnessConfig {
   errorAfterDays: number;
 }
 
+export interface DescriptionConfig {
+  /** Fewer characters than this is reported. Default 50. */
+  minLength: number;
+  /** More characters than this is reported. Default 160. */
+  maxLength: number;
+}
+
 export interface CodesConfig {
   /** Coupon codes the text may name. Anything else that looks like a code is reported. */
   allowed: string[];
@@ -220,6 +231,7 @@ export interface ResolvedConfig {
   phrases: PhrasesConfig;
   duplicates: DuplicatesConfig;
   freshness: FreshnessConfig;
+  description: DescriptionConfig;
   codes: CodesConfig;
   slugs: SlugsConfig;
   rules: Record<string, RuleSetting>;

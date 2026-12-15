@@ -25,7 +25,7 @@ export interface PostOptions {
 export function post(options: PostOptions = {}): string {
   const {
     title = "A sample post",
-    description = "What the sample post covers.",
+    description = "What the sample post covers, and the sources it is based on.",
     date = "2026-06-01",
     format,
     sources = THREE_SOURCES,
