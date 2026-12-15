@@ -18,6 +18,12 @@ function sourceFromItem(item: unknown, line: number): Source {
   }
   if (typeof item === "object" && item !== null) {
     const map = item as Record<string, unknown>;
+    // "- Reuters: https://example.com/a" reads as a one-key map; the key is the name and the value the link.
+    const entries = Object.entries(map);
+    const [[onlyKey, onlyValue] = []] = entries.length === 1 ? [entries[0]] : [];
+    if (onlyKey !== undefined && typeof onlyValue === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(onlyValue.trim())) {
+      return { url: onlyValue.trim(), name: onlyKey, line, from: "frontmatter" };
+    }
     const url = [map.url, map.href, map.link].find((value) => typeof value === "string") as string | undefined;
     const name = [map.name, map.title, map.label, map.publisher].find((value) => typeof value === "string") as string | undefined;
     return { url: url?.trim() ?? "", name: name?.trim(), line, from: "frontmatter" };

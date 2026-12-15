@@ -40,6 +40,13 @@ describe("parseFrontmatter", () => {
     expect(data).toEqual({ title: "Fees: what changed", url: "https://example.com/a#section", format: "news" });
   });
 
+  it("drops a trailing comment after a quoted value", () => {
+    const { data } = parseFrontmatter(
+      `---\ntitle: "Hello there" # draft\ndescription: 'It''s fine' # note\nurl: "https://example.com/#top"\n---\n`,
+    );
+    expect(data).toEqual({ title: "Hello there", description: "It's fine", url: "https://example.com/#top" });
+  });
+
   it("reads an inline list without splitting a quoted comma", () => {
     const { data } = fm("sources: [\"https://example.org/a?x=1,2\", https://example.net/b, 'Name: https://example.com/c']\ntags: []");
     expect(data.sources).toEqual(["https://example.org/a?x=1,2", "https://example.net/b", "Name: https://example.com/c"]);

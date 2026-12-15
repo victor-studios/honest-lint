@@ -26,7 +26,7 @@ export async function runAction(io: { env: Env; out: (text: string) => void; cwd
       .filter(Boolean);
     const maxWarningsInput = getInput(env, "max-warnings");
     const maxWarnings = maxWarningsInput === "" ? Number.POSITIVE_INFINITY : Number(maxWarningsInput);
-    if (Number.isNaN(maxWarnings) || maxWarnings < 0)
+    if (maxWarningsInput !== "" && (!Number.isInteger(maxWarnings) || maxWarnings < 0))
       throw new ConfigError(`max-warnings must be a whole number (got "${maxWarningsInput}")`);
     const nowInput = getInput(env, "now");
     const now = nowInput ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(nowInput) ? `${nowInput}T12:00:00Z` : nowInput) : undefined;
