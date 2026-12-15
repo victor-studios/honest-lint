@@ -56,3 +56,7 @@ A good built-in rule:
 Small pull requests with one purpose are easiest to review. Describe what changed and why, and mention anything you were unsure about.
 
 By contributing you agree that your contribution is licensed under the [MIT licence](LICENSE). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Response times
+
+This project is maintained by a small team. We read every issue and pull request, but replies are best effort and can take a few days. Small, focused pull requests with a test are the quickest to review and merge. For a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
