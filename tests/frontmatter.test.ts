@@ -123,3 +123,109 @@ describe("parseFrontmatter", () => {
     expect(error("sources:\n  - a\n      deeper")).toMatchObject({ line: 4 });
   });
 });
+
+describe("parseFrontmatter with TOML (+++)", () => {
+  const toml = (text: string, body = "Body.\n") => parseFrontmatter(`+++\n${text}\n+++\n${body}`);
+  const error = (text: string): FrontmatterError => {
+    try {
+      toml(text);
+    } catch (caught) {
+      return caught as FrontmatterError;
+    }
+    throw new Error("expected a FrontmatterError");
+  };
+
+  it("reads strings, numbers, booleans and dates", () => {
+    const { data } = toml(
+      [
+        'title = "He said \\"hi\\" \\u00e9" # a comment',
+        "single = 'C:\\path'",
+        "count = 1_000",
+        "negative = -3",
+        "hex = 0xff",
+        "ratio = 0.45",
+        "big = 1e3",
+        "draft = false",
+        "live = true",
+        "date = 2026-06-01",
+        "updated = 2026-06-02T09:30:00Z",
+        "spaced = 2026-06-02 09:30:00",
+        "at = 07:30:00",
+        '"quoted key" = "x"',
+        'empty = ""',
+      ].join("\n"),
+    );
+    expect(data).toEqual({
+      title: 'He said "hi" é',
+      single: "C:\\path",
+      count: 1000,
+      negative: -3,
+      hex: 255,
+      ratio: 0.45,
+      big: 1000,
+      draft: false,
+      live: true,
+      date: "2026-06-01",
+      updated: "2026-06-02T09:30:00Z",
+      spaced: "2026-06-02 09:30:00",
+      at: "07:30:00",
+      "quoted key": "x",
+      empty: "",
+    });
+  });
+
+  it("reads multi-line strings", () => {
+    const { data, lines } = toml(
+      ['description = """', "Line one", 'line two."""', "raw = '''", "keep \\n as is'''", 'joined = """a \\', '   b"""'].join("\n"),
+    );
+    expect(data).toEqual({ description: "Line one\nline two.", raw: "keep \\n as is", joined: "a b" });
+    expect(lines).toEqual({ description: 2, raw: 5, joined: 7 });
+  });
+
+  it("reads arrays of strings, on one line or several, with the line of each item", () => {
+    const parsed = toml(
+      [
+        'title = "T"',
+        'tags = ["a", "b, c"]',
+        "sources = [",
+        '  "https://example.com/a", # first',
+        "",
+        "  'https://example.com/b',",
+        "]",
+        "none = []",
+      ].join("\n"),
+    );
+    expect(parsed.data).toEqual({ title: "T", tags: ["a", "b, c"], sources: ["https://example.com/a", "https://example.com/b"], none: [] });
+    expect(parsed.lines).toEqual({ title: 2, tags: 3, sources: 4, none: 9 });
+    expect(parsed.itemLines).toEqual({ tags: [3, 3], sources: [5, 7], none: [] });
+  });
+
+  it("returns the body and the line it starts on, with a BOM and Windows line endings", () => {
+    const parsed = parseFrontmatter('\uFEFF+++\r\ntitle = "T"\r\ndate = 2026-01-02\r\n+++\r\n\r\n# Heading\r\n');
+    expect(parsed.data).toEqual({ title: "T", date: "2026-01-02" });
+    expect(parsed.body).toBe("\n# Heading\n");
+    expect(parsed.bodyLine).toBe(5);
+    expect(parseFrontmatter("+++\n+++\nBody").data).toEqual({});
+  });
+
+  it("does not take +++ lower in the file as front matter", () => {
+    expect(parseFrontmatter("# Title\n\n+++\na = 1\n+++\n").data).toEqual({});
+  });
+
+  it("reports tables, inline tables, dotted keys and bad lines as unsupported, with the line", () => {
+    expect(error('title = "T"\n[params]\nx = 1')).toMatchObject({
+      name: "FrontmatterError",
+      message: "TOML tables are not supported in front matter yet: [params]. Move the fields to the top level.",
+      line: 3,
+    });
+    expect(error("[[links]]\nurl = 'x'")).toMatchObject({ line: 2, message: expect.stringContaining("tables are not supported") });
+    expect(error("author = { name = 'A' }")).toMatchObject({ line: 2, message: expect.stringContaining("inline tables") });
+    expect(error("params.x = 1")).toMatchObject({ line: 2, message: expect.stringContaining("dotted keys") });
+    expect(error('title = "A"\ntitle = "B"')).toMatchObject({ message: "duplicate field title", line: 3 });
+    expect(error("title: A")).toMatchObject({ message: 'not a "key = value" line: title: A', line: 2 });
+    expect(error("title = A plain word")).toMatchObject({ message: "not a TOML value: A", line: 2 });
+    expect(error('title = "open\nmore')).toMatchObject({ message: "a string is not closed", line: 2 });
+    expect(error('tags = ["a"\n"b"]')).toMatchObject({ message: "expected , or ] in an array", line: 3 });
+    expect(error('title = "T" extra')).toMatchObject({ message: 'unexpected text after the value of title: title = "T" extra', line: 2 });
+  });
+});

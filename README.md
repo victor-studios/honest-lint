@@ -15,6 +15,7 @@ $ npx honest-lint content/
 content/best-budgeting-apps-guide-289.md
    1  error  slug "best-budgeting-apps-guide-289" is a template variant of another page: scaled copies of one topic are low-value content  structure/template-slug
    2  error  stock phrase "ultimate guide" in the title: say the specific thing instead  phrases/stock
+   3  warn   "description" is 32 characters: too short to say what the page covers (at least 50)  frontmatter/description-length
    4  error  prices last checked 2026-01-10 (339 days ago): re-read the sources and set "checked:" to the day you did (limit 90 days)  freshness/stale-prices
    6  error  needs 3 usable sources (has 0): list them in "sources:" or under a Sources heading  sources/min-count
    6  error  a news page needs a primary source: the organisation's own site or a government body (sources.primaryDomains)  sources/primary-required
@@ -27,7 +28,7 @@ content/best-budgeting-apps-guide-289.md
   14  error  review claim "reviewed by our experts": name the reviewer and their qualification in the page's metadata, or remove the claim  voice/review-claim
   16  error  coupon code "NOTREAL50" is not on the allowed list: add it to codes.allowed if it is real, or remove it  codes/unlisted
 
-✖ 18 problems (17 errors, 1 warning) in 1 of 2 files
+✖ 19 problems (17 errors, 2 warnings) in 1 of 2 files
 ```
 
 (Shortened. That file is [`examples/content/best-budgeting-apps-guide-289.md`](examples/content/best-budgeting-apps-guide-289.md); run it yourself with the command under [Try it on the examples](#try-it-on-the-examples).)
@@ -55,6 +56,7 @@ content/best-budgeting-apps-guide-289.md
 | | [`frontmatter/required`](docs/rules.md#frontmatterrequired) | No title, description or date |
 | | [`frontmatter/format`](docs/rules.md#frontmatterformat) | A `format:` that is not defined |
 | | [`frontmatter/dates`](docs/rules.md#frontmatterdates) | Impossible, future or out-of-order dates |
+| | [`frontmatter/description-length`](docs/rules.md#frontmatterdescription-length) | A description too short or too long for a search snippet (warning) |
 
 **[docs/rules.md](docs/rules.md) explains every rule, with a failing example, the output, the reasoning and the options.**
 
@@ -179,6 +181,18 @@ node lib/cli.js --config examples/honest-lint.config.mjs examples/content
 
 One example passes, one fails nearly every rule, and the config loads a [plugin](examples/plugins/health-sources.mjs).
 
+On a large folder, `--format summary` prints one line per rule instead of one per finding, so you can see which thresholds to look at first:
+
+```text
+$ node lib/cli.js --config examples/honest-lint.config.mjs --format summary examples/content
+phrases/stock                   error  4 findings in 1 file
+sources/https-only              error  2 findings in 1 file
+codes/unlisted                  error  1 finding in 1 file
+...
+
+✖ 19 problems (17 errors, 2 warnings) in 1 of 2 files
+```
+
 ## Exceptions, in the open
 
 Sometimes the rule is wrong for one sentence. Say so where a reviewer will see it:
@@ -270,7 +284,7 @@ Competitor notes were written in December 2026. Each project's description and l
 - **It does not open your sources.** A link to a page that does not say what you claim passes. The linter checks that evidence is listed and plausible; a human checks that it is true.
 - **Thresholds are judgement.** 900 words and three sources are one publisher's bar, not a search-engine rule. Change them.
 - **Wording rules are English-only** and pattern-based. They miss paraphrases and can flag an innocent sentence; that is what the disable comment is for.
-- **Front matter is YAML only**, and a practical subset of it (see [`frontmatter/valid`](docs/rules.md#frontmattervalid)). No TOML.
+- **Front matter is a practical subset** of YAML (`---`) and of TOML (`+++`). TOML tables (`[params]`), inline tables and dotted keys are reported as unsupported; see [`frontmatter/valid`](docs/rules.md#frontmattervalid).
 - **`freshness/stale-prices` fails a build that used to pass**, on purpose. Read [its notes](docs/rules.md#freshnessstale-prices) before putting it in a pull-request check.
 - **Near-duplicate detection only sees the files in one run.** Lint the whole content folder.
 

@@ -17,7 +17,7 @@ export { parseDoc } from "./document.js";
 export { allRules, lint, lintDocs, lintText, readDisables } from "./engine.js";
 export type { LintInput, LintOptions } from "./engine.js";
 export { findFiles } from "./files.js";
-export { format, formatGithub, formatJson, formatMarkdown, formatPretty, summaryLine } from "./format.js";
+export { format, formatGithub, formatJson, formatMarkdown, formatPretty, formatSummary, summaryLine } from "./format.js";
 export type { OutputFormat } from "./format.js";
 export { FrontmatterError, parseFrontmatter } from "./frontmatter.js";
 export type { Frontmatter } from "./frontmatter.js";

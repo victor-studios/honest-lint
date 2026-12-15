@@ -5,7 +5,7 @@ import { getInput, runAction } from "../src/action.js";
 import { HELP, STARTER_CONFIG, runCli } from "../src/cli.js";
 import { resolveConfig } from "../src/config.js";
 import { findFiles } from "../src/files.js";
-import { formatMarkdown, formatPretty } from "../src/format.js";
+import { formatMarkdown, formatPretty, formatSummary } from "../src/format.js";
 import { cleanup, post, tempProject, words } from "./helpers.js";
 
 afterEach(cleanup);
@@ -74,7 +74,8 @@ describe("CLI", () => {
     expect((await cli(["-v"], dir)).out).toMatch(/^\d+\.\d+\.\d+$/);
     const rules = await cli(["--list-rules"], dir);
     expect(rules.code).toBe(0);
-    expect(rules.out.split("\n")).toHaveLength(19);
+    expect(rules.out.split("\n")).toHaveLength(20);
+    expect(rules.out).toMatch(/^frontmatter\/description-length\s+warn /m);
     expect(rules.out).toMatch(/^phrases\/stock\s+error\s+Stock phrases/m);
     expect(rules.out).toMatch(/^voice\/first-person-opinion\s+warn /m);
   });
@@ -106,6 +107,26 @@ describe("CLI", () => {
     expect((await cli(["content", "--max-warnings", "0"], dir)).code).toBe(1);
     expect((await cli(["content", "--max-warnings", "1"], dir)).code).toBe(0);
     expect((await cli(["content", "--quiet"], dir)).out).not.toContain("first-person");
+  });
+
+  it("prints --format summary with the same exit codes", async () => {
+    const dir = tempProject({ "content/bad.md": bad, "content/warned.md": warned });
+    const result = await cli(["content", "--format", "summary"], dir);
+    expect(result.code).toBe(1);
+    expect(result.out.split("\n")).toEqual([
+      "phrases/stock               error  1 finding in 1 file",
+      "voice/first-person-opinion  warn   1 finding in 1 file",
+      "",
+      "✖ 2 problems (1 error, 1 warning) in 2 of 2 files",
+    ]);
+    const onlyWarned = tempProject({ "content/warned.md": warned });
+    expect((await cli(["content", "-f", "summary"], onlyWarned)).code).toBe(0);
+    expect((await cli(["content", "-f", "summary", "--max-warnings", "0"], onlyWarned)).code).toBe(1);
+    const colored = await cli(["content", "-f", "summary"], onlyWarned, { isTTY: true });
+    expect(colored.out).toContain("\u001b[33mwarn \u001b[0m");
+    const wrong = await cli(["content", "-f", "table"], onlyWarned);
+    expect(wrong.code).toBe(2);
+    expect(wrong.err).toContain("--format must be pretty, summary, json or github");
   });
 
   it("checks the current folder when no path is given, and reads the config file there", async () => {
@@ -225,6 +246,46 @@ describe("output", () => {
       "",
       "✖ 2 problems (1 error, 1 warning) in 2 of 3 files",
     ]);
+  });
+
+  it("counts findings by rule in the summary format, most first", () => {
+    const many = {
+      files: 20,
+      errors: 5,
+      warnings: 3,
+      findings: [
+        { ruleId: "voice/first-person-opinion", severity: "warn" as const, message: "m", file: "a.md", line: 1 },
+        { ruleId: "depth/min-words", severity: "error" as const, message: "m", file: "a.md", line: 1 },
+        { ruleId: "phrases/stock", severity: "error" as const, message: "m", file: "a.md", line: 2 },
+        { ruleId: "phrases/stock", severity: "error" as const, message: "m", file: "a.md", line: 3 },
+        { ruleId: "phrases/stock", severity: "error" as const, message: "m", file: "b.md", line: 3 },
+        { ruleId: "freshness/stale-prices", severity: "error" as const, message: "m", file: "c.md", line: 1 },
+        { ruleId: "freshness/stale-prices", severity: "warn" as const, message: "m", file: "d.md", line: 1 },
+        { ruleId: "depth/min-words", severity: "error" as const, message: "m", file: "b.md", line: 1 },
+        { ruleId: "voice/first-person-opinion", severity: "warn" as const, message: "m", file: "a.md", line: 7 },
+      ],
+    };
+    // Ten more of one rule, so the count column has to line up.
+    for (let i = 0; i < 10; i += 1)
+      many.findings.push({ ruleId: "sources/min-count", severity: "error", message: "m", file: `f${i}.md`, line: 1 });
+    many.errors += 10;
+    expect(formatSummary(many).split("\n")).toEqual([
+      "sources/min-count           error  10 findings in 10 files",
+      "phrases/stock               error   3 findings in 2 files",
+      "depth/min-words             error   2 findings in 2 files",
+      "freshness/stale-prices      error   2 findings in 2 files (1 warning)",
+      "voice/first-person-opinion  warn    2 findings in 1 file",
+      "",
+      "✖ 19 problems (15 errors, 3 warnings) in 14 of 20 files",
+    ]);
+    expect(formatSummary(result).split("\n")).toEqual([
+      "depth/min-words             error  1 finding in 1 file",
+      "voice/first-person-opinion  warn   1 finding in 1 file",
+      "",
+      "✖ 2 problems (1 error, 1 warning) in 2 of 3 files",
+    ]);
+    expect(formatSummary(result, { quiet: true }).split("\n")[0]).toBe("depth/min-words  error  1 finding in 1 file");
+    expect(formatSummary({ files: 2, errors: 0, warnings: 0, findings: [] })).toBe("✔ 2 files checked, no problems");
   });
 
   it("writes a markdown summary and escapes table pipes", () => {

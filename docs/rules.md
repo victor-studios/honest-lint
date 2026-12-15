@@ -38,6 +38,7 @@ Switch a rule off in one file with a comment (see [Disabling a rule in a file](#
 | [`frontmatter/required`](#frontmatterrequired) | error | Missing title, description or date |
 | [`frontmatter/format`](#frontmatterformat) | error | A format that is not defined |
 | [`frontmatter/dates`](#frontmatterdates) | error | Impossible, future or out-of-order dates |
+| [`frontmatter/description-length`](#frontmatterdescription-length) | warn | A description too short or too long for a search snippet |
 
 ## How a file is read
 
@@ -486,7 +487,25 @@ The front matter could not be read. The message says what is wrong and on which 
   3  error  cannot read front matter: duplicate field title  frontmatter/valid
 ```
 
-honest-lint reads the YAML that front matter normally uses: `key: value`, quoted strings, inline lists (`[a, b]`), block lists, lists of maps, one level of nested map, and `|` / `>` block text. It does not support anchors, tags, flow maps (`{a: 1}`) or TOML (`+++`) front matter.
+honest-lint reads the YAML that front matter normally uses: `key: value`, quoted strings, inline lists (`[a, b]`), block lists, lists of maps, one level of nested map, and `|` / `>` block text. It does not support anchors, tags or flow maps (`{a: 1}`).
+
+TOML front matter between `+++` lines, as Hugo and Zola write it, is read too: top-level `key = value` with basic and literal strings (multi-line ones included), integers, floats, booleans, dates and times, and arrays, which may span lines. Dates are kept as written, so `date = 2026-06-01` works with the date rules. Tables (`[params]`, `[[links]]`), inline tables (`{ name = "A" }`) and dotted keys (`params.x = 1`) are not supported yet and are reported here with their line:
+
+```text
+  5  error  cannot read front matter: TOML tables are not supported in front matter yet: [params]. Move the fields to the top level.  frontmatter/valid
+```
+
+```toml
++++
+title = "What the listing fee is"
+description = "The listing fee, when it is charged, and a worked example on a $40 sale."
+date = 2026-06-01
+sources = [
+  "https://example.gov/fees",
+  "https://example.org/report-2026",
+]
++++
+```
 
 ### `frontmatter/required`
 
@@ -516,6 +535,18 @@ The `format` field names a format that is not defined. A typo here would otherwi
 ```
 
 A post dated in the future is flagged because publishing it today would show a date that has not happened. If you schedule posts by date, exclude the scheduled folder or turn this rule off for those files.
+
+### `frontmatter/description-length`
+
+A warning when the `description` is shorter than 50 or longer than 160 characters. Spaces are collapsed before counting, and a missing description is left to `frontmatter/required`.
+
+```text
+  3  warn   "description" is 32 characters: too short to say what the page covers (at least 50)  frontmatter/description-length
+```
+
+The description is what search results and link previews usually show under the title. A three-word description says nothing a reader can act on; four sentences are a second introduction, and the end gets cut off.
+
+The bounds are a judgement, not a search-engine rule. Google publishes no character limit: its [snippet documentation](https://developers.google.com/search/docs/appearance/snippet) says there is no limit on a meta description's length and that the snippet is truncated as needed to fit the device width. We picked 50 because a shorter description is rarely more than a phrase, and 160 because it leaves room for one or two sentences and no more. Change them with `description: { minLength, maxLength }` (see [configuration](configuration.md#description)), set the field name with `fields.description`, or turn the rule off.
 
 ---
 

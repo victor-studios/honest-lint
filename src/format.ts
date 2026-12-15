@@ -1,6 +1,6 @@
 import type { Finding, LintResult } from "./types.js";
 
-export type OutputFormat = "pretty" | "json" | "github";
+export type OutputFormat = "pretty" | "summary" | "json" | "github";
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -20,6 +20,11 @@ export function summaryLine(result: LintResult): string {
   return `${plural(result.findings.length, "problem")} (${plural(result.errors, "error")}, ${plural(result.warnings, "warning")}) in ${files} of ${plural(result.files, "file")}`;
 }
 
+function lastLine(result: LintResult, paint: (code: number, text: string) => string): string {
+  const summary = summaryLine(result);
+  return result.errors > 0 ? paint(31, `✖ ${summary}`) : result.warnings > 0 ? paint(33, `⚠ ${summary}`) : paint(32, `✔ ${summary}`);
+}
+
 /** Findings grouped by file, one per line, with the rule id at the end. */
 export function formatPretty(result: LintResult, options: { color?: boolean; quiet?: boolean } = {}): string {
   const paint = (code: number, text: string) => (options.color ? `\u001b[${code}m${text}\u001b[0m` : text);
@@ -34,8 +39,39 @@ export function formatPretty(result: LintResult, options: { color?: boolean; qui
     }
     lines.push("");
   }
-  const summary = summaryLine(result);
-  lines.push(result.errors > 0 ? paint(31, `✖ ${summary}`) : result.warnings > 0 ? paint(33, `⚠ ${summary}`) : paint(32, `✔ ${summary}`));
+  lines.push(lastLine(result, paint));
+  return lines.join("\n");
+}
+
+/**
+ * One line per rule: its level, how many findings and how many files, most findings first.
+ * A rule that reported both errors and warnings shows as error, with the warnings counted after.
+ */
+export function formatSummary(result: LintResult, options: { color?: boolean; quiet?: boolean } = {}): string {
+  const paint = (code: number, text: string) => (options.color ? `\u001b[${code}m${text}\u001b[0m` : text);
+  const findings = options.quiet ? result.findings.filter((finding) => finding.severity === "error") : result.findings;
+  const rules = new Map<string, { count: number; errors: number; files: Set<string> }>();
+  for (const finding of findings) {
+    let rule = rules.get(finding.ruleId);
+    if (!rule) {
+      rule = { count: 0, errors: 0, files: new Set() };
+      rules.set(finding.ruleId, rule);
+    }
+    rule.count += 1;
+    if (finding.severity === "error") rule.errors += 1;
+    rule.files.add(finding.file);
+  }
+  const rows = [...rules].sort(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : a > b ? 1 : 0));
+  const idWidth = Math.max(0, ...rows.map(([id]) => id.length));
+  const countWidth = Math.max(0, ...rows.map(([, rule]) => String(rule.count).length));
+  const lines = rows.map(([id, rule]) => {
+    const level = rule.errors > 0 ? paint(31, "error") : paint(33, "warn ");
+    const warnings = rule.errors > 0 && rule.errors < rule.count ? ` (${plural(rule.count - rule.errors, "warning")})` : "";
+    const count = `${String(rule.count).padStart(countWidth)} finding${rule.count === 1 ? "" : "s"}`;
+    return `${id.padEnd(idWidth)}  ${level}  ${count} in ${plural(rule.files.size, "file")}${warnings}`;
+  });
+  if (lines.length) lines.push("");
+  lines.push(lastLine(result, paint));
   return lines.join("\n");
 }
 
@@ -74,5 +110,6 @@ export function formatMarkdown(result: LintResult, limit = 100): string {
 export function format(result: LintResult, kind: OutputFormat, options: { color?: boolean; quiet?: boolean } = {}): string {
   if (kind === "json") return formatJson(result);
   if (kind === "github") return formatGithub(result);
+  if (kind === "summary") return formatSummary(result, options);
   return formatPretty(result, options);
 }

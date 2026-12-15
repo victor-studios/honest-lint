@@ -77,6 +77,7 @@ fields: {
   date: "date",       // published
   updated: "updated", // last content change
   checked: "checked", // facts last compared with their sources
+  description: "description", // read by frontmatter/description-length
 }
 ```
 
@@ -140,6 +141,17 @@ freshness: {
 }
 ```
 
+### `description`
+
+Bounds for `frontmatter/description-length`, in characters. A judgement, not a search-engine limit; see [the rule](rules.md#frontmatterdescription-length).
+
+```js
+description: {
+  minLength: 50,  // shorter is reported
+  maxLength: 160, // longer is reported
+}
+```
+
 ### `codes`
 
 ```js
@@ -190,7 +202,7 @@ In a JSON config, plugins are named by path (relative to the config file) or by 
 honest-lint [options] [file-or-folder ...]
 
   -c, --config <file>     Config file
-  -f, --format <name>     pretty (default), json, or github
+  -f, --format <name>     pretty (default), summary, json, or github
       --rule <id=level>   Set one rule to error, warn or off. Repeatable.
       --max-warnings <n>  Exit 1 when there are more than n warnings
       --quiet             Show errors only
@@ -200,4 +212,6 @@ honest-lint [options] [file-or-folder ...]
       --init              Write a starter config
 ```
 
-Exit codes: `0` no errors, `1` errors found (or more warnings than `--max-warnings`), `2` bad usage or config.
+`--format summary` prints one line per rule with its level, the number of findings and the number of files, most findings first, then the usual last line. A rule that reported both errors and warnings is shown as `error`, with its warnings counted at the end of the line. `--quiet` leaves the warnings out here too.
+
+Exit codes are the same for every format: `0` no errors, `1` errors found (or more warnings than `--max-warnings`), `2` bad usage or config.

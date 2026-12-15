@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- TOML front matter between `+++` lines (Hugo, Zola): strings, numbers, booleans, dates and arrays, with line numbers. Tables, inline tables and dotted keys are reported by `frontmatter/valid` as unsupported.
+- `frontmatter/description-length` (warn): a description shorter than 50 or longer than 160 characters. Both bounds are set with `description: { minLength, maxLength }`, and the field name with `fields.description`.
+- `--format summary`: one line per rule with its level, the number of findings and the number of files, most findings first.
+
 ### Fixed
 
 - A quoted front matter value followed by a comment (`title: "Hello" # draft`) now loses its quotes and the comment.

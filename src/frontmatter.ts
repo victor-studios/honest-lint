@@ -2,6 +2,10 @@
  * A small reader for the YAML that front matter actually uses: scalars, quoted strings,
  * inline lists, block lists, lists of maps, one level of nested maps, and block scalars.
  * It is not a full YAML parser. Anchors, tags, multi-document files and flow maps are not supported.
+ *
+ * TOML front matter between `+++` lines (Hugo, Zola) is read too, for the common subset: top-level
+ * `key = value` with strings, numbers, booleans, dates and arrays. Tables, inline tables and dotted
+ * keys are reported as unsupported.
  */
 
 export class FrontmatterError extends Error {
@@ -63,6 +67,11 @@ const KEY = /^([A-Za-z_][\w.-]*)\s*:(?:\s+(.*)|\s*)$/;
 /** Splits a file into front matter and body. A file with no front matter returns empty data. */
 export function parseFrontmatter(source: string): Frontmatter {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const toml = text.match(/^\+\+\+[ \t]*\n(?:([\s\S]*?)\n)?\+\+\+[ \t]*(?:\n|$)/);
+  if (toml) {
+    const consumed = toml[0];
+    return { ...parseToml(toml[1] ?? "", 2), body: text.slice(consumed.length), bodyLine: consumed.split("\n").length };
+  }
   const match = text.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
   if (!match) return { data: {}, body: text, bodyLine: 1, lines: {}, itemLines: {} };
 
@@ -173,4 +182,180 @@ export function parseFrontmatter(source: string): Frontmatter {
   const consumed = match[0];
   const bodyLine = consumed.split("\n").length;
   return { data, body: text.slice(consumed.length), bodyLine, lines: fieldLines, itemLines };
+}
+
+const TOML_BARE_KEY = /^[A-Za-z0-9_-]+/;
+const TOML_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/i;
+const TOML_TIME = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+const TOML_INTEGER = /^[+-]?(?:0|[1-9](?:_?\d)*)$/;
+const TOML_RADIX = /^0(?:x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|o[0-7](?:_?[0-7])*|b[01](?:_?[01])*)$/;
+const TOML_FLOAT = /^[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?$/;
+const TOML_ESCAPES: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+
+/**
+ * Reads the common subset of TOML used in front matter. Dates and times are kept as the text
+ * written, as the YAML reader does. `firstLine` is the file line of the block's first line.
+ */
+function parseToml(block: string, firstLine: number): Pick<Frontmatter, "data" | "lines" | "itemLines"> {
+  const data: Record<string, unknown> = {};
+  const fieldLines: Record<string, number> = {};
+  const itemLines: Record<string, number[]> = {};
+  let pos = 0;
+  const lineAt = (at: number): number => {
+    let line = firstLine;
+    for (let i = 0; i < at && i < block.length; i += 1) if (block[i] === "\n") line += 1;
+    return line;
+  };
+  const fail = (message: string, at = pos): never => {
+    throw new FrontmatterError(message, lineAt(at));
+  };
+  const lineText = (at: number): string => {
+    const start = block.lastIndexOf("\n", at - 1) + 1;
+    const end = block.indexOf("\n", at);
+    return block.slice(start, end === -1 ? block.length : end).trim();
+  };
+  const skipSpaces = (): void => {
+    while (pos < block.length && (block[pos] === " " || block[pos] === "\t")) pos += 1;
+  };
+  const skipComment = (): void => {
+    if (block[pos] === "#") while (pos < block.length && block[pos] !== "\n") pos += 1;
+  };
+  /** Spaces, comments and line breaks, as allowed between the items of an array. */
+  const skipBlank = (): void => {
+    for (;;) {
+      skipSpaces();
+      skipComment();
+      if (block[pos] !== "\n") return;
+      pos += 1;
+    }
+  };
+
+  const basicString = (multiline: boolean): string => {
+    const close = multiline ? '"""' : '"';
+    pos += close.length;
+    if (multiline && block[pos] === "\n") pos += 1;
+    let out = "";
+    for (;;) {
+      if (pos >= block.length || (!multiline && block[pos] === "\n")) fail("a string is not closed");
+      if (block.startsWith(close, pos)) {
+        pos += close.length;
+        return out;
+      }
+      const char = block[pos] as string;
+      if (char !== "\\") {
+        out += char;
+        pos += 1;
+        continue;
+      }
+      const next = block[pos + 1] ?? "";
+      if (multiline && /[ \t\n]/.test(next) && /^\\[ \t]*\n/.test(block.slice(pos))) {
+        // A backslash at the end of a line joins it to the next non-blank text.
+        pos += 1;
+        while (pos < block.length && /[ \t\n]/.test(block[pos] as string)) pos += 1;
+        continue;
+      }
+      if (next === "u" || next === "U") {
+        const size = next === "u" ? 4 : 8;
+        const hex = block.slice(pos + 2, pos + 2 + size);
+        if (!new RegExp(`^[0-9A-Fa-f]{${size}}$`).test(hex)) fail(`bad escape \\${next}${hex}`);
+        out += String.fromCodePoint(Number.parseInt(hex, 16));
+        pos += 2 + size;
+        continue;
+      }
+      const escaped = TOML_ESCAPES[next];
+      if (escaped === undefined) fail(`bad escape \\${next}`);
+      out += escaped;
+      pos += 2;
+    }
+  };
+
+  const literalString = (multiline: boolean): string => {
+    const close = multiline ? "'''" : "'";
+    pos += close.length;
+    if (multiline && block[pos] === "\n") pos += 1;
+    const end = block.indexOf(close, pos);
+    if (end === -1 || (!multiline && block.slice(pos, end).includes("\n"))) fail("a string is not closed");
+    const out = block.slice(pos, end);
+    pos = end + close.length;
+    return out;
+  };
+
+  const bareValue = (): unknown => {
+    const start = pos;
+    while (pos < block.length && !/[\s,\]#]/.test(block[pos] as string)) pos += 1;
+    let token = block.slice(start, pos);
+    // A date and a time may be separated by a space: 2026-06-01 09:30:00Z.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(token) && /^ \d{2}:/.test(block.slice(pos))) {
+      pos += 1;
+      while (pos < block.length && !/[\s,\]#]/.test(block[pos] as string)) pos += 1;
+      token = block.slice(start, pos);
+    }
+    if (token === "true") return true;
+    if (token === "false") return false;
+    if (TOML_DATE.test(token) || TOML_TIME.test(token)) return token;
+    if (TOML_RADIX.test(token)) {
+      const radix = token[1] === "x" ? 16 : token[1] === "o" ? 8 : 2;
+      return Number.parseInt(token.slice(2).replace(/_/g, ""), radix);
+    }
+    if (TOML_INTEGER.test(token) || TOML_FLOAT.test(token)) return Number(token.replace(/_/g, ""));
+    if (/^[+-]?(?:inf|nan)$/.test(token)) return token.endsWith("nan") ? Number.NaN : token.startsWith("-") ? -Infinity : Infinity;
+    return fail(token ? `not a TOML value: ${token}` : `a value is missing: ${lineText(start)}`, start);
+  };
+
+  const parseValue = (positions?: number[]): unknown => {
+    if (block.startsWith('"""', pos)) return basicString(true);
+    if (block.startsWith("'''", pos)) return literalString(true);
+    if (block[pos] === '"') return basicString(false);
+    if (block[pos] === "'") return literalString(false);
+    if (block[pos] === "{") return fail("inline tables ({ ... }) in TOML front matter are not supported");
+    if (block[pos] !== "[") return bareValue();
+    pos += 1;
+    const items: unknown[] = [];
+    for (;;) {
+      skipBlank();
+      if (pos >= block.length) fail("an array is not closed");
+      if (block[pos] === "]") {
+        pos += 1;
+        return items;
+      }
+      positions?.push(lineAt(pos));
+      items.push(parseValue());
+      skipBlank();
+      if (block[pos] === ",") pos += 1;
+      else if (block[pos] !== "]") fail("expected , or ] in an array");
+    }
+  };
+
+  for (;;) {
+    skipBlank();
+    if (pos >= block.length) break;
+    const start = pos;
+    if (block[pos] === "[") {
+      fail(`TOML tables are not supported in front matter yet: ${lineText(start)}. Move the fields to the top level.`);
+    }
+    let key: string;
+    if (block[pos] === '"') key = basicString(false);
+    else if (block[pos] === "'") key = literalString(false);
+    else {
+      const bare = block.slice(pos).match(TOML_BARE_KEY);
+      if (!bare) fail(`not a "key = value" line: ${lineText(start)}`);
+      key = (bare as RegExpMatchArray)[0];
+      pos += key.length;
+    }
+    skipSpaces();
+    if (block[pos] === ".") fail(`dotted keys are not supported in front matter yet: ${lineText(start)}`);
+    if (block[pos] !== "=") fail(`not a "key = value" line: ${lineText(start)}`);
+    pos += 1;
+    skipSpaces();
+    if (key in data) fail(`duplicate field ${key}`, start);
+    fieldLines[key] = lineAt(start);
+    const positions: number[] = [];
+    const parsed = parseValue(positions);
+    data[key] = parsed;
+    if (Array.isArray(parsed)) itemLines[key] = positions;
+    skipSpaces();
+    skipComment();
+    if (pos < block.length && block[pos] !== "\n") fail(`unexpected text after the value of ${key}: ${lineText(pos)}`);
+  }
+  return { data, lines: fieldLines, itemLines };
 }

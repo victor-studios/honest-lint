@@ -43,7 +43,8 @@ export function parseDoc(path: string, raw: string, config: ResolvedConfig): Doc
     frontmatterError = { message: error.message, line: error.line };
     // Fall back to the text after the closing fence so the body rules still run.
     const text = raw.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-    const end = text.indexOf("\n---", 3);
+    const fence = text.startsWith("+++") ? "+++" : "---";
+    const end = text.indexOf(`\n${fence}`, 3);
     const consumed = end === -1 ? "" : text.slice(0, text.indexOf("\n", end + 1) + 1 || text.length);
     fm = { data: {}, body: text.slice(consumed.length), bodyLine: consumed.split("\n").length, lines: {}, itemLines: {} };
   }

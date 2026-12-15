@@ -3,7 +3,7 @@ import { dateValue } from "./freshness.js";
 
 export const validFrontmatter: Rule = {
   id: "frontmatter/valid",
-  description: "The front matter must be readable: key: value lines, lists and quoted strings between --- lines.",
+  description: "The front matter must be readable: YAML between --- lines or TOML between +++ lines.",
   check(doc, ctx) {
     if (doc.frontmatterError)
       ctx.report({ message: `cannot read front matter: ${doc.frontmatterError.message}`, line: doc.frontmatterError.line });
@@ -64,6 +64,30 @@ export const validDates: Rule = {
     const changed = days[updated];
     if (published && changed && changed < published) {
       ctx.report({ message: `"${updated}" (${changed}) is before "${date}" (${published})`, line: doc.fieldLine(updated) });
+    }
+  },
+};
+
+export const descriptionLength: Rule = {
+  id: "frontmatter/description-length",
+  description: "The description should be one or two sentences: 50 to 160 characters by default.",
+  severity: "warn",
+  check(doc, ctx) {
+    const field = ctx.config.fields.description;
+    const value = doc.data[field];
+    if (typeof value !== "string" || !value.trim()) return;
+    const length = [...value.trim().replace(/\s+/g, " ")].length;
+    const { minLength, maxLength } = ctx.config.description;
+    if (length < minLength) {
+      ctx.report({
+        message: `"${field}" is ${length} characters: too short to say what the page covers (at least ${minLength})`,
+        line: doc.fieldLine(field),
+      });
+    } else if (length > maxLength) {
+      ctx.report({
+        message: `"${field}" is ${length} characters: too long for a search snippet (at most ${maxLength})`,
+        line: doc.fieldLine(field),
+      });
     }
   },
 };
