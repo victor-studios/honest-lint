@@ -27,6 +27,21 @@ const bad = post({ body: `${words(900, "bad")}\n\nLet us delve into it.` });
 const warned = post({ body: `${words(900, "warned")}\n\nIn my view it is high.` });
 
 describe("findFiles", () => {
+  it("lints a folder outside the working folder, or one that is itself a dot folder", () => {
+    const dir = tempProject({
+      "site/content/a.md": "a",
+      "site/content/.drafts/skipped.md": "no",
+      "other/b.md": "b",
+      ".content/c.md": "c",
+    });
+    const config = resolveConfig();
+    expect(findFiles(["../other"], config, join(dir, "site"))).toEqual(["../other/b.md"]);
+    expect(findFiles([join(dir, "other")], config, join(dir, "site"))).toEqual(["../other/b.md"]);
+    expect(findFiles([".content"], config, dir)).toEqual([".content/c.md"]);
+    // Dot folders inside the folder you name are still skipped.
+    expect(findFiles(["../site/content"], config, join(dir, "other"))).toEqual(["../site/content/a.md"]);
+  });
+
   it("walks folders, keeps markdown, and skips the usual non-content files", () => {
     const dir = tempProject({
       "content/a.md": "a",
@@ -271,6 +286,9 @@ describe("Action", () => {
     const input = setup({ "content/good.md": good }, { paths: "content", "max-warnings": "lots" });
     expect(await input.run()).toBe(2);
     expect(existsSync(join(input.dir, "content/good.md"))).toBe(true);
+    for (const value of ["1.5", "-1", "Infinity"]) {
+      expect(await setup({ "content/good.md": good }, { paths: "content", "max-warnings": value }).run()).toBe(2);
+    }
   });
 
   it("warns, without failing, when there is nothing to lint", async () => {
