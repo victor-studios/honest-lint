@@ -9,7 +9,9 @@
     "url": "git+https://github.com/victor-studios/honest-lint.git"
   },
   "homepage": "https://github.com/victor-studios/honest-lint#readme",
-  "bugs": "https://github.com/victor-studios/honest-lint/issues",
+  "bugs": {
+    "url": "https://github.com/victor-studios/honest-lint/issues"
+  },
   "keywords": [
     "markdown",
     "lint",
@@ -25,6 +27,10 @@
   "type": "module",
   "engines": {
     "node": ">=20.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "bin": {
     "honest-lint": "lib/cli.js"
