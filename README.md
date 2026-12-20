@@ -1,6 +1,7 @@
 # honest-lint
 
 [![CI](https://github.com/victor-studios/honest-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/victor-studios/honest-lint/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@victor-studios/honest-lint)](https://www.npmjs.com/package/@victor-studios/honest-lint)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victor-studios/honest-lint/badge)](https://scorecard.dev/viewer/?uri=github.com/victor-studios/honest-lint)
 
@@ -288,6 +289,10 @@ Competitor notes were written in December 2026. Each project's description and l
 - **Front matter is a practical subset** of YAML (`---`) and of TOML (`+++`). TOML tables (`[params]`), inline tables and dotted keys are reported as unsupported; see [`frontmatter/valid`](docs/rules.md#frontmattervalid).
 - **`freshness/stale-prices` fails a build that used to pass**, on purpose. Read [its notes](docs/rules.md#freshnessstale-prices) before putting it in a pull-request check.
 - **Near-duplicate detection only sees the files in one run.** Lint the whole content folder.
+
+## Related
+
+[indexnow-action](https://github.com/victor-studios/indexnow-action) (submit the sitemap to IndexNow after each deploy); [next-indexing-kit](https://github.com/victor-studios/next-indexing-kit) (one indexing switch for Next.js sites).
 
 ## Contributing
 
