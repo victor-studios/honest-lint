@@ -9,10 +9,10 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/text.ts
-function isHttpsUrl(value2) {
-  if (!/^https:\/\/[^\s\\]+$/i.test(value2)) return false;
+function isHttpsUrl(value) {
+  if (!/^https:\/\/[^\s\\]+$/i.test(value)) return false;
   try {
-    const url = new URL(value2);
+    const url = new URL(value);
     return Boolean(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
@@ -59,8 +59,8 @@ function shingles(text2, size = 5) {
   for (let i = 0; i <= words.length - size; i += 1) out.add(words.slice(i, i + size).join(" "));
   return out;
 }
-function ageInDays(value2, now) {
-  const time = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value2) ? `${value2}T00:00:00Z` : value2).getTime();
+function ageInDays(value, now) {
+  const time = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value).getTime();
   if (!Number.isFinite(time)) return Number.POSITIVE_INFINITY;
   return Math.floor((now.getTime() - time) / 864e5);
 }
@@ -155,9 +155,9 @@ var stockPhrases = {
     ];
     const list = [...new Set(phrases)];
     for (const field of ["title", "description"]) {
-      const value2 = doc.data[field];
-      if (typeof value2 !== "string") continue;
-      const found = new Set(findStockPhrases(value2.replace(/[’‘]/g, "'"), list).map((hit) => hit.phrase));
+      const value = doc.data[field];
+      if (typeof value !== "string") continue;
+      const found = new Set(findStockPhrases(value.replace(/[’‘]/g, "'"), list).map((hit) => hit.phrase));
       for (const phrase of found)
         ctx.report({ message: `stock phrase "${phrase}" in the ${field}: say the specific thing instead`, line: doc.fieldLine(field) });
     }
@@ -279,45 +279,45 @@ var TOP_LEVEL = /* @__PURE__ */ new Set([
   "plugins",
   "settings"
 ]);
-var isObject = (value2) => typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
-function strings(value2, name) {
-  if (!Array.isArray(value2) || value2.some((item) => typeof item !== "string")) throw new ConfigError(`${name} must be a list of strings`);
-  return value2;
+var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function strings(value, name) {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) throw new ConfigError(`${name} must be a list of strings`);
+  return value;
 }
-function number(value2, name, min, max = Number.POSITIVE_INFINITY) {
-  if (typeof value2 !== "number" || !Number.isFinite(value2) || value2 < min || value2 > max) {
+function number(value, name, min, max = Number.POSITIVE_INFINITY) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
     throw new ConfigError(`${name} must be a number${Number.isFinite(max) ? ` from ${min} to ${max}` : ` of at least ${min}`}`);
   }
-  return value2;
+  return value;
 }
 function section(target, input, name, readers) {
   if (input === void 0) return;
   if (!isObject(input)) throw new ConfigError(`${name} must be an object`);
-  for (const [key, value2] of Object.entries(input)) {
+  for (const [key, value] of Object.entries(input)) {
     const reader = readers[key];
     if (!reader) throw new ConfigError(`Unknown option ${name}.${key}. Known: ${Object.keys(readers).join(", ")}`);
-    target[key] = reader(value2, `${name}.${key}`);
+    target[key] = reader(value, `${name}.${key}`);
   }
 }
-var text = (value2, name) => {
-  if (typeof value2 !== "string" || !value2.trim()) throw new ConfigError(`${name} must be a non-empty string`);
-  return value2;
+var text = (value, name) => {
+  if (typeof value !== "string" || !value.trim()) throw new ConfigError(`${name} must be a non-empty string`);
+  return value;
 };
-var flag = (value2, name) => {
-  if (typeof value2 !== "boolean") throw new ConfigError(`${name} must be true or false`);
-  return value2;
+var flag = (value, name) => {
+  if (typeof value !== "boolean") throw new ConfigError(`${name} must be true or false`);
+  return value;
 };
-function isRule(value2) {
-  return isObject(value2) && typeof value2.id === "string" && typeof value2.description === "string" && (typeof value2.check === "function" || typeof value2.checkAll === "function");
+function isRule(value) {
+  return isObject(value) && typeof value.id === "string" && typeof value.description === "string" && (typeof value.check === "function" || typeof value.checkAll === "function");
 }
-function checkPlugin(value2, where) {
-  if (!isObject(value2) || typeof value2.name !== "string" || !Array.isArray(value2.rules)) {
+function checkPlugin(value, where) {
+  if (!isObject(value) || typeof value.name !== "string" || !Array.isArray(value.rules)) {
     throw new ConfigError(`${where} is not a plugin: expected { name, rules: [...] }`);
   }
-  for (const rule of value2.rules) {
-    if (!isRule(rule)) throw new ConfigError(`Plugin ${value2.name} has a rule without an id, a description, or a check function`);
+  for (const rule of value.rules) {
+    if (!isRule(rule)) throw new ConfigError(`Plugin ${value.name} has a rule without an id, a description, or a check function`);
   }
-  return value2;
+  return value;
 }
 function resolveConfig(input = {}, baseDir = process.cwd()) {
   if (!isObject(input)) throw new ConfigError("The config must be an object");
@@ -343,8 +343,8 @@ function resolveConfig(input = {}, baseDir = process.cwd()) {
     for (const [name, rules] of Object.entries(input.formats)) {
       const format = { ...config.formats[name] ?? BASE_FORMAT };
       section(format, rules, `formats.${name}`, {
-        minWords: (value2, label) => number(value2, label, 0),
-        minSources: (value2, label) => number(value2, label, 0),
+        minWords: (value, label) => number(value, label, 0),
+        minSources: (value, label) => number(value, label, 0),
         requirePrimarySource: flag,
         requireOwnWork: flag
       });
@@ -359,21 +359,21 @@ function resolveConfig(input = {}, baseDir = process.cwd()) {
     allow: strings,
     denyForumHosts: flag,
     primaryDomains: strings,
-    sectionHeadings: (value2, name) => strings(value2, name).map((item) => item.toLowerCase())
+    sectionHeadings: (value, name) => strings(value, name).map((item) => item.toLowerCase())
   });
   section(config.phrases, input.phrases, "phrases", { ban: strings, allow: strings });
   section(config.duplicates, input.duplicates, "duplicates", {
-    threshold: (value2, name) => number(value2, name, 0, 1),
-    shingleSize: (value2, name) => number(value2, name, 1, 20),
-    minWords: (value2, name) => number(value2, name, 0)
+    threshold: (value, name) => number(value, name, 0, 1),
+    shingleSize: (value, name) => number(value, name, 1, 20),
+    minWords: (value, name) => number(value, name, 0)
   });
   section(config.freshness, input.freshness, "freshness", {
-    warnAfterDays: (value2, name) => number(value2, name, 0),
-    errorAfterDays: (value2, name) => number(value2, name, 0)
+    warnAfterDays: (value, name) => number(value, name, 0),
+    errorAfterDays: (value, name) => number(value, name, 0)
   });
   section(config.description, input.description, "description", {
-    minLength: (value2, name) => number(value2, name, 0),
-    maxLength: (value2, name) => number(value2, name, 1)
+    minLength: (value, name) => number(value, name, 0),
+    maxLength: (value, name) => number(value, name, 1)
   });
   if (config.description.minLength > config.description.maxLength) {
     throw new ConfigError(
@@ -382,11 +382,11 @@ function resolveConfig(input = {}, baseDir = process.cwd()) {
   }
   section(config.codes, input.codes, "codes", {
     allowed: strings,
-    allowedFile: (value2, name) => value2 === null ? null : text(value2, name)
+    allowedFile: (value, name) => value === null ? null : text(value, name)
   });
   section(config.slugs, input.slugs, "slugs", {
-    templatePatterns: (value2, name) => {
-      const patterns = strings(value2, name);
+    templatePatterns: (value, name) => {
+      const patterns = strings(value, name);
       for (const pattern of patterns) {
         try {
           new RegExp(pattern);
@@ -562,7 +562,11 @@ function scalar(raw) {
   const commented = text2.match(/^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#.*$/);
   if (commented) text2 = commented[1];
   if (text2.startsWith('"') && text2.endsWith('"') && text2.length >= 2) {
-    return text2.slice(1, -1).replace(/\\(["\\nt])/g, (_, char) => char === "n" ? "\n" : char === "t" ? "	" : char);
+    return text2.slice(1, -1).replace(/\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|(["\\/ nt]))/g, (_, two, four, char) => {
+      const hex = two ?? four;
+      if (hex) return String.fromCharCode(Number.parseInt(hex, 16));
+      return char === "n" ? "\n" : char === "t" ? "	" : char;
+    });
   }
   if (text2.startsWith("'") && text2.endsWith("'") && text2.length >= 2) return text2.slice(1, -1).replace(/''/g, "'");
   const plain = text2.replace(/\s+#.*$/, "");
@@ -572,18 +576,202 @@ function scalar(raw) {
   if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(plain)) return Number(plain);
   return plain;
 }
-function inlineList(text2) {
-  const inner = text2.trim().slice(1, -1).trim();
-  if (!inner) return [];
-  return (inner.match(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]+/g) ?? []).map((item) => scalar(item)).filter((item) => item !== null);
-}
-function value(raw) {
-  const text2 = raw.trim();
-  if (text2.startsWith("[") && text2.replace(/\s+#.*$/, "").endsWith("]")) return inlineList(text2.replace(/\s+#.*$/, ""));
-  return scalar(text2);
-}
+var QUOTED = /^(?:"(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*'(?!'))/;
+var MARKDOWN_LINK = /^\[[^\]]*\]\([^)]*\)/;
 var indentOf = (line) => line.length - line.trimStart().length;
-var KEY = /^([A-Za-z_][\w.-]*)\s*:(?:\s+(.*)|\s*)$/;
+var KEY = /^([A-Za-z_][\w.:-]*|"[^"\\]*"|'[^']*')\s*:(?:\s+(.*)|\s*)$/;
+var ITEM = /^-(?:\s+|$)/;
+var BLOCK_SCALAR = /^[|>](?:[+-]?[1-9]?|[1-9][+-])(?:\s+#.*)?$/;
+function readInline(text2) {
+  let pos = 0;
+  const skip = () => {
+    while (pos < text2.length && (/\s/.test(text2[pos]) || text2[pos] === "#" && /\s/.test(text2[pos - 1] ?? " "))) {
+      if (text2[pos] !== "#") pos += 1;
+      else while (pos < text2.length && text2[pos] !== "\n") pos += 1;
+    }
+  };
+  const read = (stop, isKey = false) => {
+    const open = text2[pos];
+    if (open === "[" || open === "{") {
+      pos += 1;
+      const close = open === "[" ? "]" : "}";
+      const items = [];
+      const map = {};
+      for (; ; ) {
+        skip();
+        if (pos >= text2.length) return void 0;
+        if (text2[pos] === close) {
+          pos += 1;
+          return open === "[" ? items : map;
+        }
+        if (text2[pos] === ",") {
+          pos += 1;
+          continue;
+        }
+        if (open === "[") {
+          const item2 = read(",]");
+          if (item2 === void 0) return void 0;
+          if (item2 !== null) items.push(item2);
+          continue;
+        }
+        const key = read(",}", true);
+        if (key === void 0) return void 0;
+        skip();
+        map[String(key)] = null;
+        if (text2[pos] !== ":") continue;
+        pos += 1;
+        skip();
+        const item = read(",}");
+        if (item === void 0) return void 0;
+        map[String(key)] = item;
+      }
+    }
+    const quoted = text2.slice(pos).match(QUOTED);
+    if (quoted) {
+      pos += quoted[0].length;
+      return scalar(fold(quoted[0]));
+    }
+    if (open === '"' || open === "'") return void 0;
+    const start = pos;
+    while (pos < text2.length && !stop.includes(text2[pos])) {
+      if (isKey && /^:(?:\s|$)/.test(text2.slice(pos, pos + 2))) break;
+      if (text2[pos] === "#" && /\s/.test(text2[pos - 1] ?? "")) break;
+      pos += 1;
+    }
+    return scalar(fold(text2.slice(start, pos)));
+  };
+  const value = read("");
+  return value === void 0 ? null : { value, end: pos };
+}
+function fold(text2) {
+  const joined = text2.startsWith('"') ? text2.replace(/\\(?:\n\s*|.)/g, (pair) => pair[1] === "\n" ? "" : pair) : text2;
+  return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
+}
+function parseYaml(lines, firstLine) {
+  const fieldLines = {};
+  const itemLines = {};
+  let i = 0;
+  const at = (index) => lines[index];
+  const blank = (index) => !at(index).trim() || /^\s*#/.test(at(index));
+  const skipBlank = () => {
+    while (i < lines.length && blank(i)) i += 1;
+  };
+  const fail = (message, index) => {
+    throw new FrontmatterError(`${message}: ${at(index).trim()}`, firstLine + index);
+  };
+  const nextWrapped = (text2, indent) => {
+    if (i >= lines.length || at(i).trim() && indentOf(at(i)) <= indent) return null;
+    i += 1;
+    return `${text2}
+${at(i - 1).trim()}`;
+  };
+  const parseValue = (first, indent) => {
+    const start = i - 1;
+    if (BLOCK_SCALAR.test(first)) {
+      const parts = [];
+      while (i < lines.length && (!at(i).trim() || indentOf(at(i)) > indent)) {
+        parts.push(at(i).trim());
+        i += 1;
+      }
+      return first.startsWith("|") ? parts.join("\n").trim() : parts.join(" ").replace(/\s+/g, " ").trim();
+    }
+    if (/^["']/.test(first)) {
+      let text3 = first;
+      while (text3 !== null && !QUOTED.test(text3)) text3 = nextWrapped(text3, indent);
+      if (text3 === null) {
+        i = start + 1;
+        return scalar(first);
+      }
+      return scalar(fold(text3));
+    }
+    if (/^[[{]/.test(first) && !MARKDOWN_LINK.test(first)) {
+      let text3 = first;
+      let found = readInline(text3);
+      while (!found) {
+        const atEdge = i < lines.length && /^\s*[\]}#]/.test(at(i));
+        const more = nextWrapped(text3, atEdge ? -1 : indent);
+        if (more === null) fail("a list or map is not closed", start);
+        text3 = more;
+        found = readInline(text3);
+      }
+      if (/^\s*(?:#.*)?$/.test(text3.slice(found.end))) return found.value;
+      return scalar(first);
+    }
+    let text2 = first;
+    while (!/\s#/.test(text2)) {
+      let next = i;
+      while (next < lines.length && !at(next).trim()) next += 1;
+      if (next >= lines.length || blank(next) || indentOf(at(next)) <= indent) break;
+      if (KEY.test(at(next).trim())) fail("unexpected indented line", next);
+      while (i <= next) text2 = nextWrapped(text2, indent);
+    }
+    return scalar(fold(text2));
+  };
+  const parseBelow = (indent, listAtSameIndent) => {
+    skipBlank();
+    if (i >= lines.length) return null;
+    const line = at(i);
+    const depth = indentOf(line);
+    const isItem = ITEM.test(line.trim());
+    if (depth < indent || depth === indent && !(listAtSameIndent && isItem)) return null;
+    if (isItem) return parseList(depth).items;
+    if (KEY.test(line.trim())) return parseMap(depth, false);
+    i += 1;
+    return parseValue(line.trim(), indent);
+  };
+  const parseList = (indent) => {
+    const items = [];
+    const positions = [];
+    for (; ; ) {
+      skipBlank();
+      if (i >= lines.length || indentOf(at(i)) < indent) break;
+      const text2 = at(i).trim();
+      if (indentOf(at(i)) > indent) fail("unexpected indented line", i);
+      if (!ITEM.test(text2)) break;
+      positions.push(firstLine + i);
+      const content = text2.replace(ITEM, "");
+      if (ITEM.test(content) || KEY.test(content)) {
+        const column = indent + text2.length - content.length;
+        lines[i] = " ".repeat(column) + content;
+        items.push(ITEM.test(content) ? parseList(column).items : parseMap(column, false));
+        continue;
+      }
+      i += 1;
+      items.push(content === "" || content.startsWith("#") ? parseBelow(indent, false) : parseValue(content, indent));
+    }
+    return { items, positions };
+  };
+  const parseMap = (indent, top) => {
+    const map = {};
+    for (; ; ) {
+      skipBlank();
+      if (i >= lines.length || indentOf(at(i)) < indent) return map;
+      const index = i;
+      if (indentOf(at(i)) > indent) fail("unexpected indented line", i);
+      const field = at(i).trim().match(KEY);
+      if (!field) {
+        fail('not a "key: value" line', i);
+        return map;
+      }
+      const key = field[1].replace(/^(["'])(.*)\1$/, "$2");
+      const rest = (field[2] ?? "").trim();
+      if (top && Object.hasOwn(map, key)) throw new FrontmatterError(`duplicate field ${key}`, firstLine + index);
+      if (top) fieldLines[key] = firstLine + index;
+      i += 1;
+      if (rest !== "" && !rest.startsWith("#")) {
+        map[key] = parseValue(rest, indent);
+        continue;
+      }
+      skipBlank();
+      if (top && i < lines.length && ITEM.test(at(i).trim())) {
+        const list = parseList(indentOf(at(i)));
+        map[key] = list.items;
+        itemLines[key] = list.positions;
+      } else map[key] = parseBelow(indent, true);
+    }
+  };
+  return { data: parseMap(0, true), lines: fieldLines, itemLines };
+}
 function parseFrontmatter(source) {
   const text2 = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const toml = text2.match(/^\+\+\+[ \t]*\n(?:([\s\S]*?)\n)?\+\+\+[ \t]*(?:\n|$)/);
@@ -593,106 +781,9 @@ function parseFrontmatter(source) {
   }
   const match = text2.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
   if (!match) return { data: {}, body: text2, bodyLine: 1, lines: {}, itemLines: {} };
-  const block = match[1] ?? "";
-  const lines = block === "" ? [] : block.split("\n");
-  const data = {};
-  const fieldLines = {};
-  const itemLines = {};
-  const fileLine = (index) => index + 2;
-  const blank = (line) => line === void 0 || !line.trim() || /^\s*#/.test(line);
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (blank(line)) {
-      i += 1;
-      continue;
-    }
-    if (indentOf(line) > 0) throw new FrontmatterError(`unexpected indented line: ${line.trim()}`, fileLine(i));
-    const field = line.match(KEY);
-    if (!field) throw new FrontmatterError(`not a "key: value" line: ${line.trim()}`, fileLine(i));
-    const key = field[1];
-    const rest = (field[2] ?? "").trim();
-    if (key in data) throw new FrontmatterError(`duplicate field ${key}`, fileLine(i));
-    fieldLines[key] = fileLine(i);
-    i += 1;
-    if (/^[|>][+-]?$/.test(rest)) {
-      const parts = [];
-      while (i < lines.length && (blank(lines[i]) || indentOf(lines[i]) > 0)) {
-        parts.push(lines[i].trim());
-        i += 1;
-      }
-      data[key] = rest.startsWith("|") ? parts.join("\n").trim() : parts.join(" ").replace(/\s+/g, " ").trim();
-      continue;
-    }
-    if (rest !== "" && !rest.startsWith("#")) {
-      data[key] = value(rest);
-      continue;
-    }
-    let next = i;
-    while (next < lines.length && blank(lines[next])) next += 1;
-    const first = lines[next];
-    if (first === void 0 || indentOf(first) === 0 && !/^-\s/.test(first)) {
-      data[key] = null;
-      continue;
-    }
-    i = next;
-    if (/^\s*-(\s|$)/.test(first)) {
-      const items = [];
-      const positions = [];
-      const listIndent = indentOf(first);
-      while (i < lines.length) {
-        const current = lines[i];
-        if (blank(current)) {
-          i += 1;
-          continue;
-        }
-        if (indentOf(current) < listIndent || indentOf(current) === listIndent && !/^\s*-(\s|$)/.test(current)) break;
-        if (indentOf(current) > listIndent) throw new FrontmatterError(`unexpected indented line: ${current.trim()}`, fileLine(i));
-        const content = current.trim().replace(/^-\s*/, "");
-        positions.push(fileLine(i));
-        i += 1;
-        const pair = content.match(KEY);
-        if (pair && !/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(content)) {
-          const map2 = { [pair[1]]: value(pair[2] ?? "") };
-          while (i < lines.length) {
-            const more = lines[i];
-            if (blank(more)) {
-              i += 1;
-              continue;
-            }
-            if (indentOf(more) <= listIndent) break;
-            const inner = more.trim().match(KEY);
-            if (!inner) throw new FrontmatterError(`not a "key: value" line: ${more.trim()}`, fileLine(i));
-            map2[inner[1]] = value(inner[2] ?? "");
-            i += 1;
-          }
-          items.push(map2);
-        } else {
-          items.push(scalar(content));
-        }
-      }
-      data[key] = items;
-      itemLines[key] = positions;
-      continue;
-    }
-    const map = {};
-    while (i < lines.length) {
-      const current = lines[i];
-      if (blank(current)) {
-        i += 1;
-        continue;
-      }
-      if (indentOf(current) === 0) break;
-      const inner = current.trim().match(KEY);
-      if (!inner) throw new FrontmatterError(`not a "key: value" line: ${current.trim()}`, fileLine(i));
-      map[inner[1]] = value(inner[2] ?? "");
-      i += 1;
-    }
-    data[key] = map;
-  }
   const consumed = match[0];
-  const bodyLine = consumed.split("\n").length;
-  return { data, body: text2.slice(consumed.length), bodyLine, lines: fieldLines, itemLines };
+  const block = match[1] ?? "";
+  return { ...parseYaml(block.split("\n"), 2), body: text2.slice(consumed.length), bodyLine: consumed.split("\n").length };
 }
 var TOML_BARE_KEY = /^[A-Za-z0-9_-]+/;
 var TOML_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/i;
@@ -873,11 +964,88 @@ function plainInline(text2) {
   }
   return output + text2.slice(end);
 }
+var blankOut = (text2) => text2.replace(/[^\n]/g, " ");
 var HEADING = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
 var FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)?.*$/;
 var LIST = /^ {0,3}([-+*]|\d{1,9}[.)])\s+(.*)$/;
 var QUOTE = /^ {0,3}> ?/;
 var RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+var UNDERLINE = /^ {0,3}(=+|-+)\s*$/;
+var DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*|\s*(?:[-+*]|\d{1,9}[.)])\s+)(`{3,}|~{3,})[^`]*$/;
+var matchesAny = (line, patterns) => patterns.some((pattern) => pattern.test(line));
+function underlinedHeadingAt(lines, index) {
+  const text2 = [];
+  for (let end = index; end < lines.length; end += 1) {
+    const line = lines[end];
+    const mark = text2.length ? line.match(UNDERLINE) : null;
+    if (mark) return { level: mark[1].startsWith("=") ? 1 : 2, text: text2.join(" "), end };
+    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE]) || isTable(line, lines[end + 1])) return null;
+    text2.push(line.trim());
+  }
+  return null;
+}
+function underlinedHeadings(lines) {
+  const found = /* @__PURE__ */ new Map();
+  let open = false;
+  let inList = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = line.match(FENCE)?.[1];
+    if (/^\S/.test(line) && (!open || matchesAny(line, [HEADING, FENCE, RULE]))) inList = false;
+    if (!line.trim()) open = false;
+    else if (fence) {
+      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+      i += 1;
+      while (i < lines.length && !close.test(lines[i])) i += 1;
+      open = false;
+    } else if (matchesAny(line, [HEADING, RULE])) open = false;
+    else if (matchesAny(line, [LIST, QUOTE, /^\s*(?:[-+*]|\d{1,9}[.)])\s*$/])) {
+      inList = !QUOTE.test(line);
+      let content = line;
+      for (let inner = ""; inner !== content; ) {
+        inner = content;
+        content = content.replace(/^\s*(?:> ?|(?:[-+*]|\d{1,9}[.)])(?:\s+|$))/, "");
+      }
+      open = content.trim() !== "" && !matchesAny(content, [HEADING, FENCE, RULE]);
+    } else if (!open) {
+      const indented = !/^ {0,3}\S/.test(line);
+      const heading = indented ? null : underlinedHeadingAt(lines, i);
+      if (heading) {
+        found.set(i, heading);
+        i = heading.end;
+      } else open = !indented || inList;
+    }
+  }
+  return found;
+}
+function withoutDeepCode(lines) {
+  const out = [...lines];
+  let fence = null;
+  let close = null;
+  for (const [index, line] of lines.entries()) {
+    if (fence) {
+      if (fence.test(line)) fence = null;
+      continue;
+    }
+    if (close && /^\S/.test(line)) close = null;
+    if (close) {
+      if (close.test(line)) close = null;
+      out[index] = blankOut(line);
+      continue;
+    }
+    const top = line.match(FENCE);
+    const deep = line.match(DEEP_FENCE);
+    const mark = top?.[1] ?? deep?.[1];
+    if (!mark) continue;
+    const end = `${mark[0]}{${mark.length},}\\s*$`;
+    if (top) fence = new RegExp(`^ {0,3}${end}`);
+    else {
+      close = new RegExp(`^\\s*${end}`);
+      out[index] = blankOut(line);
+    }
+  }
+  return out;
+}
 var cells = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((part) => part.trim().replace(/\\\|/g, "|"));
 function isTable(line, next) {
   if (!line.includes("|") || !next?.includes("|")) return false;
@@ -887,6 +1055,7 @@ function isTable(line, next) {
 }
 function parseBlocks(lines, offset = 0) {
   const blocks = [];
+  const underlinedAt = underlinedHeadings(lines);
   let i = 0;
   const at = (index) => lines[index];
   while (i < lines.length) {
@@ -897,6 +1066,7 @@ function parseBlocks(lines, offset = 0) {
     const marker = line.match(FENCE);
     const title = line.match(HEADING);
     const item = line.match(LIST);
+    const underlined = underlinedAt.get(start);
     if (marker) {
       const fence = marker[1];
       const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
@@ -906,6 +1076,9 @@ function parseBlocks(lines, offset = 0) {
       blocks.push({ kind: "code", text: code.join("\n"), line: lineNo });
     } else if (title) {
       blocks.push({ kind: "heading", level: title[1].length, text: title[2], line: lineNo });
+    } else if (underlined) {
+      blocks.push({ kind: "heading", level: underlined.level, text: underlined.text, line: lineNo });
+      i = underlined.end + 1;
     } else if (RULE.test(line)) {
       blocks.push({ kind: "rule", line: lineNo });
     } else if (QUOTE.test(line)) {
@@ -930,7 +1103,7 @@ function parseBlocks(lines, offset = 0) {
       blocks.push({ kind: "table", headers, rows, line: lineNo });
     } else {
       const paragraph = [line.trim()];
-      while (i < lines.length && at(i).trim() && !HEADING.test(at(i)) && !FENCE.test(at(i)) && !RULE.test(at(i)) && !LIST.test(at(i)) && !QUOTE.test(at(i)) && !isTable(at(i), lines[i + 1])) {
+      while (i < lines.length && at(i).trim() && !underlinedAt.has(i) && !HEADING.test(at(i)) && !FENCE.test(at(i)) && !RULE.test(at(i)) && !LIST.test(at(i)) && !QUOTE.test(at(i)) && !isTable(at(i), lines[i + 1])) {
         paragraph.push(at(i++).trim());
       }
       blocks.push({ kind: "paragraph", text: paragraph.join(" "), line: lineNo });
@@ -955,7 +1128,6 @@ function blockText(block) {
       return "";
   }
 }
-var blankOut = (text2) => text2.replace(/[^\n]/g, " ");
 function linksIn(line, lineNo) {
   const links = [];
   const pattern = /\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)|<((?:https?|ftp):\/\/[^\s<>]+)>|\b((?:https?|ftp):\/\/[^\s<>"\])]+)/g;
@@ -969,13 +1141,15 @@ function linksIn(line, lineNo) {
   return links;
 }
 function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
-  const lines = body.split("\n");
+  const lines = withoutDeepCode(body.split("\n"));
   const isSourcesHeading = (text3) => sectionHeadings.includes(plainInline(text3).trim().replace(/:$/, "").toLowerCase());
   const masked = [];
   const inSourcesLine = [];
   const sourceLinks = [];
   let fence = null;
   let sourcesLevel = 0;
+  const underlinedAt = underlinedHeadings(lines);
+  let headingEnd = -1;
   for (const [index, line] of lines.entries()) {
     if (fence) {
       if (fence.test(line)) fence = null;
@@ -992,15 +1166,17 @@ function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
       continue;
     }
     const title = line.match(HEADING);
-    if (title) {
-      const level = title[1].length;
+    const heading = title ? { level: title[1].length, text: title[2], end: index } : underlinedAt.get(index);
+    if (heading) {
+      const { level, text: text3 } = heading;
+      headingEnd = heading.end;
       if (sourcesLevel > 0 && level <= sourcesLevel) sourcesLevel = 0;
-      if (sourcesLevel === 0 && isSourcesHeading(title[2])) sourcesLevel = level;
+      if (sourcesLevel === 0 && isSourcesHeading(text3)) sourcesLevel = level;
     }
     const inSources = sourcesLevel > 0;
     inSourcesLine.push(inSources);
     if (inSources) {
-      if (!title) sourceLinks.push(...linksIn(line, index));
+      if (index > headingEnd) sourceLinks.push(...linksIn(line, index));
       masked.push(blankOut(line));
     } else masked.push(line);
   }
@@ -1042,8 +1218,8 @@ function sourceFromItem(item, line) {
     if (onlyKey !== void 0 && typeof onlyValue === "string" && /^[a-z][a-z0-9+.-]*:\/\//i.test(onlyValue.trim())) {
       return { url: onlyValue.trim(), name: onlyKey, line, from: "frontmatter" };
     }
-    const url = [map.url, map.href, map.link].find((value2) => typeof value2 === "string");
-    const name = [map.name, map.title, map.label, map.publisher].find((value2) => typeof value2 === "string");
+    const url = [map.url, map.href, map.link].find((value) => typeof value === "string");
+    const name = [map.name, map.title, map.label, map.publisher].find((value) => typeof value === "string");
     return { url: url?.trim() ?? "", name: name?.trim(), line, from: "frontmatter" };
   }
   return { url: "", name: String(item), line, from: "frontmatter" };
@@ -1258,9 +1434,9 @@ function hasPriceFacts(text2) {
   return CURRENCY_AMOUNT.test(text2) || PERCENT.test(text2) && PRICE_WORD.test(text2);
 }
 var DATE_VALUE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-function dateValue(value2) {
-  if (typeof value2 !== "string" || !DATE_VALUE.test(value2.trim())) return null;
-  const day = value2.trim().slice(0, 10);
+function dateValue(value) {
+  if (typeof value !== "string" || !DATE_VALUE.test(value.trim())) return null;
+  const day = value.trim().slice(0, 10);
   const parsed = /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
 }
@@ -1308,8 +1484,8 @@ var requiredFields = {
   check(doc, ctx) {
     if (doc.frontmatterError) return;
     for (const field of ctx.config.requiredFields) {
-      const value2 = doc.data[field];
-      const empty = value2 === void 0 || value2 === null || typeof value2 === "string" && !value2.trim() || Array.isArray(value2) && value2.length === 0;
+      const value = doc.data[field];
+      const empty = value === void 0 || value === null || typeof value === "string" && !value.trim() || Array.isArray(value) && value.length === 0;
       if (empty) ctx.report({ message: `front matter needs "${field}"`, line: doc.fieldLine(field) });
     }
   }
@@ -1333,12 +1509,12 @@ var validDates = {
     const today = ctx.now.toISOString().slice(0, 10);
     const days = {};
     for (const field of [date, updated, checked]) {
-      const value2 = doc.data[field];
-      if (value2 === void 0 || value2 === null) continue;
-      const day = dateValue(value2);
+      const value = doc.data[field];
+      if (value === void 0 || value === null) continue;
+      const day = dateValue(value);
       if (!day) {
         ctx.report({
-          message: `"${field}" must be a real date written YYYY-MM-DD (got ${JSON.stringify(value2)})`,
+          message: `"${field}" must be a real date written YYYY-MM-DD (got ${JSON.stringify(value)})`,
           line: doc.fieldLine(field)
         });
         continue;
@@ -1359,9 +1535,9 @@ var descriptionLength = {
   severity: "warn",
   check(doc, ctx) {
     const field = ctx.config.fields.description;
-    const value2 = doc.data[field];
-    if (typeof value2 !== "string" || !value2.trim()) return;
-    const length = [...value2.trim().replace(/\s+/g, " ")].length;
+    const value = doc.data[field];
+    if (typeof value !== "string" || !value.trim()) return;
+    const length = [...value.trim().replace(/\s+/g, " ")].length;
     const { minLength, maxLength } = ctx.config.description;
     if (length < minLength) {
       ctx.report({
@@ -1709,8 +1885,8 @@ function getInput(env, name) {
 var escapeData2 = (text2) => text2.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 async function runAction(io) {
   const { env, out } = io;
-  const setOutput = (name, value2) => {
-    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value2}${EOL}`);
+  const setOutput = (name, value) => {
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}${EOL}`);
   };
   try {
     const paths = getInput(env, "paths").split(/\r?\n/).map((path) => path.trim()).filter(Boolean);

@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- Front matter: valid YAML was reported as an error when a list or a text ran over more than one line, as Prettier writes them, or when a key was quoted, a block text marker had a comment, or maps and lists were nested more deeply. Inline maps (`{a: 1}`) are read too.
+- Front matter: an inline list with a quoted `#`, such as `["C #1", "b"]`, was read as text.
+- Code in a fence inside a list item was checked as if it were prose, and its words were counted.
+- Headings underlined with `===` or `---` were not seen, so an underlined Sources section did not count.
+
 ## [0.1.0] - 2026-12-18
 
 First release.

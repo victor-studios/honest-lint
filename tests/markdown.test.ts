@@ -141,4 +141,74 @@ describe("analyzeMarkdown", () => {
     ]);
     expect(analysis.hasTable).toBe(true);
   });
+
+  it("leaves out code fenced inside list items, and ends it with the list", () => {
+    const list = "1. Step one\n\n    ```bash\n    # in conclusion\n    ```\n\n2. Step two\n\n\t~~~\n\tgame changer\n\nAfter the list.\n";
+    const { text, prose, headings } = analyzeMarkdown(list);
+    expect(prose).toHaveLength(list.length);
+    for (const copy of [text, prose]) {
+      expect(copy).toContain("Step two");
+      expect(copy).toContain("After the list.");
+      expect(copy).not.toMatch(/conclusion|changer|bash/);
+    }
+    expect(headings).toEqual([]);
+  });
+
+  it("does not take a code block at the left edge for one inside a list", () => {
+    const { prose } = analyzeMarkdown("```md\n    ```\ncode\n```\n\nText after.\n");
+    expect(prose).toContain("Text after.");
+    expect(prose).not.toContain("code");
+  });
+
+  it("reads underlined headings, and the Sources section under one", () => {
+    const analysis = analyzeMarkdown("One\n===\n\nText.\n\nSources\n-------\n\n- [A](https://example.com/a)\n\nNext\n----\n\nMore.\n");
+    expect(analysis.headings).toEqual([
+      { level: 1, text: "One", line: 0 },
+      { level: 2, text: "Next", line: 10 },
+    ]);
+    expect(analysis.sourceLinks).toEqual([{ url: "https://example.com/a", name: "A", line: 8 }]);
+    expect(analysis.prose).toContain("More.");
+  });
+
+  it("leaves out code whose fence starts right after a list marker", () => {
+    const { text, prose } = analyzeMarkdown("- ```js\n  game changer\n  ```\n- Item two\n  1. ~~~\n     conclusion\n     ~~~\n\nAfter.\n");
+    for (const copy of [text, prose]) {
+      expect(copy).toMatch(/Item two[\s\S]*After\./);
+      expect(copy).not.toMatch(/changer|conclusion|js/);
+    }
+  });
+
+  it("reads underlined headings after a heading, a fence or a rule, and on several lines", () => {
+    const { headings, sourceLinks, text } = analyzeMarkdown(
+      "# One\nTwo\n---\n```\ncode\n```\nThree\n===\nFour\nand more\n---\nText.\n\n***\nSources\n---\n[A](https://example.com/a)\n",
+    );
+    expect(headings).toEqual([
+      { level: 1, text: "One", line: 0 },
+      { level: 2, text: "Two", line: 1 },
+      { level: 1, text: "Three", line: 6 },
+      { level: 2, text: "Four and more", line: 8 },
+    ]);
+    expect(sourceLinks).toEqual([{ url: "https://example.com/a", name: "A", line: 16 }]);
+    expect(text).toContain("Text.");
+  });
+
+  it.each([
+    ["indented code", "Text.\n\n    code\nSources\n---\n", true],
+    ["indented code after a list and a heading", "- a\n\n# Title\n\n    code\nSources\n---\n", true],
+    ["a quote that ends with a heading", "> # Title\nSources\n---\n", true],
+    ["a quote that ends with code", "> ```\n> code\n> ```\nSources\n---\n", true],
+    ["an empty list item", "- a\n-\nSources\n---\n", true],
+    ["a list item that ends with text", "- a\n\n    more\nSources\n---\n", false],
+    ["a list item that goes on at the left edge", "- a\nlazy\n\n    more\nSources\n---\n", false],
+    ["a quote that ends with text", "> quote\nSources\n---\n", false],
+    ["a line of = that goes on from a list", "- item\n===\nSources\n---\n", false],
+  ])("after %s", (_name, body, isHeading) => {
+    expect(analyzeMarkdown(`${body}[A](https://example.com/a)\n`).sourceLinks).toHaveLength(isHeading ? 1 : 0);
+    expect(analyzeMarkdown(body.replace("Sources", "Next")).headings.some(({ text }) => text === "Next")).toBe(isHeading);
+  });
+
+  it("does not take a rule, a list or a table for an underlined heading", () => {
+    const body = "Text.\n\n---\n\n- item\n---\n\n> quote\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
+    expect(analyzeMarkdown(body)).toMatchObject({ headings: [], hasTable: true });
+  });
 });

@@ -83,6 +83,27 @@ describe("parseFrontmatter", () => {
     });
   });
 
+  it.each([
+    ["a long list as Prettier writes it", 'tags:\n  [\n    "a, b",\n    c, # note\n  ]', { tags: ["a, b", "c"] }],
+    ["a list with its closing bracket at the edge", "tags: [\n  a,\n  b\n]", { tags: ["a", "b"] }],
+    ["a # in a quoted list item", 'tags: ["C #1", b] # note', { tags: ["C #1", "b"] }],
+    ["an inline map", 'author: { name: "A, B", url: https://example.com/a }', { author: { name: "A, B", url: "https://example.com/a" } }],
+    ["plain text on more lines", "text: One\n  two\n  three", { text: "One two three" }],
+    ["quoted text on more lines", 'text: "One: a\n  # two"', { text: "One: a # two" }],
+    ["text that starts on the next line", "text:\n  One\n  two", { text: "One two" }],
+    ["an escaped backslash at the end of a line", 'text: "One \\\\\n  two"', { text: "One \\ two" }],
+    ["comments at the left edge of an open list", "tags: [a,\n# note, with ] and a comma\n  b,\n# end\n]", { tags: ["a", "b"] }],
+    ["a comment after a block text marker", "text: >- # note\n  One\n  two", { text: "One two" }],
+    ["block text in a list of maps", "faq:\n  - q: >-\n      One\n      two\n    a: b", { faq: [{ q: "One two", a: "b" }] }],
+    ["a list in a map", "seo:\n  tags:\n    - a\n    - b\n  n: 1", { seo: { tags: ["a", "b"], n: 1 } }],
+    ["a quoted key", '"og:title": T', { "og:title": "T" }],
+    ["a markdown link", "sources:\n  - [A, B](https://example.com/a)", { sources: ["[A, B](https://example.com/a)"] }],
+  ])("reads %s, and the field after it", (_name, yaml, data) => {
+    const parsed = fm(`${yaml}\nafter: 1`);
+    expect(parsed.data).toEqual({ ...data, after: 1 });
+    expect(parsed.lines.after).toBe(yaml.split("\n").length + 2);
+  });
+
   it("returns the body and the line it starts on", () => {
     const parsed = parseFrontmatter("---\ntitle: T\n---\n\n# Heading\n");
     expect(parsed.body).toBe("\n# Heading\n");
@@ -120,7 +141,8 @@ describe("parseFrontmatter", () => {
     expect(error("title: A\ntitle: B")).toMatchObject({ name: "FrontmatterError", message: "duplicate field title", line: 3 });
     expect(error("title: A\njust some words")).toMatchObject({ message: 'not a "key: value" line: just some words', line: 3 });
     expect(error("  indented: 1")).toMatchObject({ message: "unexpected indented line: indented: 1", line: 2 });
-    expect(error("sources:\n  - a\n      deeper")).toMatchObject({ line: 4 });
+    expect(error("sources:\n  - a\n      deeper: b")).toMatchObject({ line: 4 });
+    expect(error("title: T\ntags: [a,\n  b\nlast: 1")).toMatchObject({ message: "a list or map is not closed: tags: [a,", line: 3 });
   });
 });
 
