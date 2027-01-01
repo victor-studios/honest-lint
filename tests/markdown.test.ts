@@ -194,6 +194,7 @@ describe("analyzeMarkdown", () => {
 
   it.each([
     ["indented code", "Text.\n\n    code\nSources\n---\n", true],
+    ["indented code after a list and a heading", "- a\n\n# Title\n\n    code\nSources\n---\n", true],
     ["a quote that ends with a heading", "> # Title\nSources\n---\n", true],
     ["a quote that ends with code", "> ```\n> code\n> ```\nSources\n---\n", true],
     ["an empty list item", "- a\n-\nSources\n---\n", true],

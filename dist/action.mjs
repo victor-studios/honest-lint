@@ -991,6 +991,7 @@ function underlinedHeadings(lines) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const fence = line.match(FENCE)?.[1];
+    if (/^\S/.test(line)) inList = false;
     if (!line.trim()) open = false;
     else if (fence) {
       const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
@@ -1008,7 +1009,6 @@ function underlinedHeadings(lines) {
       open = content.trim() !== "" && !matchesAny(content, [HEADING, FENCE, RULE]);
     } else if (!open) {
       const indented = !/^ {0,3}\S/.test(line);
-      if (!/^\s/.test(line)) inList = false;
       const heading = indented ? null : underlinedHeadingAt(lines, i);
       if (heading) {
         found.set(i, heading);
