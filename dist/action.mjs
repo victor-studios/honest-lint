@@ -973,19 +973,50 @@ var RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 var UNDERLINE = /^ {0,3}(=+|-+)\s*$/;
 var DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*|\s*(?:[-+*]|\d{1,9}[.)])\s+)(`{3,}|~{3,})[^`]*$/;
 var matchesAny = (line, patterns) => patterns.some((pattern) => pattern.test(line));
-function underlinedHeading(lines, index) {
-  const before = lines[index - 1] ?? "";
-  if (!/^ {0,3}\S/.test(lines[index])) return null;
-  if (before.trim() && !matchesAny(before, [HEADING, FENCE, RULE, UNDERLINE])) return null;
+function underlinedHeadingAt(lines, index) {
   const text2 = [];
   for (let end = index; end < lines.length; end += 1) {
     const line = lines[end];
     const mark = text2.length ? line.match(UNDERLINE) : null;
     if (mark) return { level: mark[1].startsWith("=") ? 1 : 2, text: text2.join(" "), end };
-    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE]) || isTable(line, lines[end + 1])) return null;
+    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE]) || isTable(line, lines[end + 1])) return null;
     text2.push(line.trim());
   }
   return null;
+}
+function underlinedHeadings(lines) {
+  const found = /* @__PURE__ */ new Map();
+  let open = false;
+  let inList = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = line.match(FENCE)?.[1];
+    if (!line.trim()) open = false;
+    else if (fence) {
+      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+      i += 1;
+      while (i < lines.length && !close.test(lines[i])) i += 1;
+      open = false;
+    } else if (matchesAny(line, [HEADING, RULE])) open = false;
+    else if (matchesAny(line, [LIST, QUOTE, /^\s*(?:[-+*]|\d{1,9}[.)])\s*$/])) {
+      inList = !QUOTE.test(line);
+      let content = line;
+      for (let inner = ""; inner !== content; ) {
+        inner = content;
+        content = content.replace(/^\s*(?:> ?|(?:[-+*]|\d{1,9}[.)])(?:\s+|$))/, "");
+      }
+      open = content.trim() !== "" && !matchesAny(content, [HEADING, FENCE, RULE]);
+    } else if (!open) {
+      const indented = !/^ {0,3}\S/.test(line);
+      if (!/^\s/.test(line)) inList = false;
+      const heading = indented ? null : underlinedHeadingAt(lines, i);
+      if (heading) {
+        found.set(i, heading);
+        i = heading.end;
+      } else open = !indented || inList;
+    }
+  }
+  return found;
 }
 function withoutDeepCode(lines) {
   const out = [...lines];
@@ -1024,6 +1055,7 @@ function isTable(line, next) {
 }
 function parseBlocks(lines, offset = 0) {
   const blocks = [];
+  const underlinedAt = underlinedHeadings(lines);
   let i = 0;
   const at = (index) => lines[index];
   while (i < lines.length) {
@@ -1034,7 +1066,7 @@ function parseBlocks(lines, offset = 0) {
     const marker = line.match(FENCE);
     const title = line.match(HEADING);
     const item = line.match(LIST);
-    const underlined = underlinedHeading(lines, start);
+    const underlined = underlinedAt.get(start);
     if (marker) {
       const fence = marker[1];
       const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
@@ -1071,7 +1103,7 @@ function parseBlocks(lines, offset = 0) {
       blocks.push({ kind: "table", headers, rows, line: lineNo });
     } else {
       const paragraph = [line.trim()];
-      while (i < lines.length && at(i).trim() && !HEADING.test(at(i)) && !FENCE.test(at(i)) && !RULE.test(at(i)) && !LIST.test(at(i)) && !QUOTE.test(at(i)) && !isTable(at(i), lines[i + 1])) {
+      while (i < lines.length && at(i).trim() && !underlinedAt.has(i) && !HEADING.test(at(i)) && !FENCE.test(at(i)) && !RULE.test(at(i)) && !LIST.test(at(i)) && !QUOTE.test(at(i)) && !isTable(at(i), lines[i + 1])) {
         paragraph.push(at(i++).trim());
       }
       blocks.push({ kind: "paragraph", text: paragraph.join(" "), line: lineNo });
@@ -1116,6 +1148,7 @@ function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
   const sourceLinks = [];
   let fence = null;
   let sourcesLevel = 0;
+  const underlinedAt = underlinedHeadings(lines);
   let headingEnd = -1;
   for (const [index, line] of lines.entries()) {
     if (fence) {
@@ -1133,7 +1166,7 @@ function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
       continue;
     }
     const title = line.match(HEADING);
-    const heading = title ? { level: title[1].length, text: title[2], end: index } : index > headingEnd ? underlinedHeading(lines, index) : null;
+    const heading = title ? { level: title[1].length, text: title[2], end: index } : underlinedAt.get(index);
     if (heading) {
       const { level, text: text3 } = heading;
       headingEnd = heading.end;

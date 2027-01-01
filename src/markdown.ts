@@ -45,20 +45,60 @@ const DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*|\s*(?:[-+*]|\d{1,9}[.)])\s+)(`{3,}|~{3
 
 const matchesAny = (line: string, patterns: readonly RegExp[]): boolean => patterns.some((pattern) => pattern.test(line));
 
-/** The underlined heading that starts at `index`, if there is one. Its text may take several lines; `end` is its underline. */
-function underlinedHeading(lines: readonly string[], index: number): { level: number; text: string; end: number } | null {
-  const before = lines[index - 1] ?? "";
-  if (!/^ {0,3}\S/.test(lines[index] as string)) return null;
-  if (before.trim() && !matchesAny(before, [HEADING, FENCE, RULE, UNDERLINE])) return null;
+interface UnderlinedHeading {
+  level: number;
+  text: string;
+  /** Index of the underline. */
+  end: number;
+}
+
+/** The underlined heading whose text starts at `index`, if there is one. The text may take several lines. */
+function underlinedHeadingAt(lines: readonly string[], index: number): UnderlinedHeading | null {
   const text: string[] = [];
   for (let end = index; end < lines.length; end += 1) {
     const line = lines[end] as string;
     const mark = text.length ? line.match(UNDERLINE) : null;
     if (mark) return { level: (mark[1] as string).startsWith("=") ? 1 : 2, text: text.join(" "), end };
-    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE]) || isTable(line, lines[end + 1])) return null;
+    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE]) || isTable(line, lines[end + 1])) return null;
     text.push(line.trim());
   }
   return null;
+}
+
+/** All underlined headings by the line they start on. Text that goes on from the line before does not start one. */
+function underlinedHeadings(lines: readonly string[]): Map<number, UnderlinedHeading> {
+  const found = new Map<number, UnderlinedHeading>();
+  let open = false; // the line before is text that this line would go on from
+  let inList = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] as string;
+    const fence = line.match(FENCE)?.[1];
+    if (!line.trim()) open = false;
+    else if (fence) {
+      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+      i += 1;
+      while (i < lines.length && !close.test(lines[i] as string)) i += 1;
+      open = false;
+    } else if (matchesAny(line, [HEADING, RULE])) open = false;
+    else if (matchesAny(line, [LIST, QUOTE, /^\s*(?:[-+*]|\d{1,9}[.)])\s*$/])) {
+      inList = !QUOTE.test(line);
+      let content = line;
+      for (let inner = ""; inner !== content; ) {
+        inner = content;
+        content = content.replace(/^\s*(?:> ?|(?:[-+*]|\d{1,9}[.)])(?:\s+|$))/, "");
+      }
+      open = content.trim() !== "" && !matchesAny(content, [HEADING, FENCE, RULE]);
+    } else if (!open) {
+      const indented = !/^ {0,3}\S/.test(line);
+      if (!/^\s/.test(line)) inList = false;
+      const heading = indented ? null : underlinedHeadingAt(lines, i);
+      if (heading) {
+        found.set(i, heading);
+        i = heading.end;
+      } else open = !indented || inList;
+    }
+  }
+  return found;
 }
 
 /** Empties code fenced inside list items. The code ends at its closing fence, or where the list does. */
@@ -108,6 +148,7 @@ function isTable(line: string, next: string | undefined): boolean {
 /** Splits markdown lines into blocks. `offset` is the 0-based index of the first line. */
 export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
   const blocks: Block[] = [];
+  const underlinedAt = underlinedHeadings(lines);
   let i = 0;
   const at = (index: number): string => lines[index] as string;
   while (i < lines.length) {
@@ -118,7 +159,7 @@ export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
     const marker = line.match(FENCE);
     const title = line.match(HEADING);
     const item = line.match(LIST);
-    const underlined = underlinedHeading(lines, start);
+    const underlined = underlinedAt.get(start);
     if (marker) {
       const fence = marker[1] as string;
       const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
@@ -158,6 +199,7 @@ export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
       while (
         i < lines.length &&
         at(i).trim() &&
+        !underlinedAt.has(i) &&
         !HEADING.test(at(i)) &&
         !FENCE.test(at(i)) &&
         !RULE.test(at(i)) &&
@@ -247,6 +289,7 @@ export function analyzeMarkdown(body: string, sectionHeadings: readonly string[]
   const sourceLinks: BodyLink[] = [];
   let fence: RegExp | null = null;
   let sourcesLevel = 0;
+  const underlinedAt = underlinedHeadings(lines);
   let headingEnd = -1;
   for (const [index, line] of lines.entries()) {
     if (fence) {
@@ -264,11 +307,7 @@ export function analyzeMarkdown(body: string, sectionHeadings: readonly string[]
       continue;
     }
     const title = line.match(HEADING);
-    const heading = title
-      ? { level: (title[1] as string).length, text: title[2] as string, end: index }
-      : index > headingEnd
-        ? underlinedHeading(lines, index)
-        : null;
+    const heading = title ? { level: (title[1] as string).length, text: title[2] as string, end: index } : underlinedAt.get(index);
     if (heading) {
       const { level, text } = heading;
       headingEnd = heading.end;

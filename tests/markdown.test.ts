@@ -192,6 +192,19 @@ describe("analyzeMarkdown", () => {
     expect(text).toContain("Text.");
   });
 
+  it.each([
+    ["indented code", "Text.\n\n    code\nSources\n---\n", true],
+    ["a quote that ends with a heading", "> # Title\nSources\n---\n", true],
+    ["a quote that ends with code", "> ```\n> code\n> ```\nSources\n---\n", true],
+    ["an empty list item", "- a\n-\nSources\n---\n", true],
+    ["a list item that ends with text", "- a\n\n    more\nSources\n---\n", false],
+    ["a quote that ends with text", "> quote\nSources\n---\n", false],
+    ["a line of = that goes on from a list", "- item\n===\nSources\n---\n", false],
+  ])("after %s", (_name, body, isHeading) => {
+    expect(analyzeMarkdown(`${body}[A](https://example.com/a)\n`).sourceLinks).toHaveLength(isHeading ? 1 : 0);
+    expect(analyzeMarkdown(body.replace("Sources", "Next")).headings.some(({ text }) => text === "Next")).toBe(isHeading);
+  });
+
   it("does not take a rule, a list or a table for an underlined heading", () => {
     const body = "Text.\n\n---\n\n- item\n---\n\n> quote\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     expect(analyzeMarkdown(body)).toMatchObject({ headings: [], hasTable: true });
