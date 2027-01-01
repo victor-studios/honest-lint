@@ -129,7 +129,7 @@ function readInline(text: string): { value: unknown; end: number } | null {
 /** Joins a value that wraps onto more lines: a line break is a space, an empty line is a line break. */
 function fold(text: string): string {
   // In double quotes, a backslash at the end of a line joins it to the next one.
-  const joined = text.startsWith('"') ? text.replace(/\\\n\s*/g, "") : text;
+  const joined = text.startsWith('"') ? text.replace(/\\(?:\n\s*|.)/g, (escape) => (escape[1] === "\n" ? "" : escape)) : text;
   return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
 }
 
@@ -179,9 +179,9 @@ function parseYaml(lines: string[], firstLine: number): Pick<Frontmatter, "data"
       let text = first;
       let found = readInline(text);
       while (!found) {
-        // The closing bracket may stand at the left edge.
-        const closing = i < lines.length && /^\s*[\]}]/.test(at(i));
-        const more = nextWrapped(text, closing ? -1 : indent);
+        // The closing bracket and comments may stand at the left edge.
+        const atEdge = i < lines.length && /^\s*[\]}#]/.test(at(i));
+        const more = nextWrapped(text, atEdge ? -1 : indent);
         if (more === null) fail("a list or map is not closed", start);
         text = more as string;
         found = readInline(text);

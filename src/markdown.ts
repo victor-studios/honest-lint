@@ -40,19 +40,25 @@ const RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 
 /** The line under a heading written as `Title` with `=====` or `-----` below it. */
 const UNDERLINE = /^ {0,3}(=+|-+)\s*$/;
-/** A code fence inside a list item, indented with the item's text. */
-const DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*)(`{3,}|~{3,})[^`]*$/;
+/** A code fence inside a list item: indented with the item's text, or right after its marker. */
+const DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*|\s*(?:[-+*]|\d{1,9}[.)])\s+)(`{3,}|~{3,})[^`]*$/;
 
-/** Ordinary text, which an underline on the next line turns into a heading. */
-const isPlainLine = (line: string): boolean =>
-  /^ {0,3}\S/.test(line) && ![HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE].some((pattern) => pattern.test(line));
+const matchesAny = (line: string, patterns: readonly RegExp[]): boolean => patterns.some((pattern) => pattern.test(line));
 
-/** Level and text of the underlined heading that starts at `index`, if there is one. */
-function underlinedHeading(lines: readonly string[], index: number): { level: number; text: string } | null {
-  const line = lines[index] as string;
-  const mark = lines[index + 1]?.match(UNDERLINE);
-  if (!mark || !isPlainLine(line) || lines[index - 1]?.trim()) return null;
-  return { level: (mark[1] as string).startsWith("=") ? 1 : 2, text: line.trim() };
+/** The underlined heading that starts at `index`, if there is one. Its text may take several lines; `end` is its underline. */
+function underlinedHeading(lines: readonly string[], index: number): { level: number; text: string; end: number } | null {
+  const before = lines[index - 1] ?? "";
+  if (!/^ {0,3}\S/.test(lines[index] as string)) return null;
+  if (before.trim() && !matchesAny(before, [HEADING, FENCE, RULE, UNDERLINE])) return null;
+  const text: string[] = [];
+  for (let end = index; end < lines.length; end += 1) {
+    const line = lines[end] as string;
+    const mark = text.length ? line.match(UNDERLINE) : null;
+    if (mark) return { level: (mark[1] as string).startsWith("=") ? 1 : 2, text: text.join(" "), end };
+    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE]) || isTable(line, lines[end + 1])) return null;
+    text.push(line.trim());
+  }
+  return null;
 }
 
 /** Empties code fenced inside list items. The code ends at its closing fence, or where the list does. */
@@ -123,8 +129,8 @@ export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
     } else if (title) {
       blocks.push({ kind: "heading", level: (title[1] as string).length, text: title[2] as string, line: lineNo });
     } else if (underlined) {
-      blocks.push({ kind: "heading", ...underlined, line: lineNo });
-      i++;
+      blocks.push({ kind: "heading", level: underlined.level, text: underlined.text, line: lineNo });
+      i = underlined.end + 1;
     } else if (RULE.test(line)) {
       blocks.push({ kind: "rule", line: lineNo });
     } else if (QUOTE.test(line)) {
@@ -241,6 +247,7 @@ export function analyzeMarkdown(body: string, sectionHeadings: readonly string[]
   const sourceLinks: BodyLink[] = [];
   let fence: RegExp | null = null;
   let sourcesLevel = 0;
+  let headingEnd = -1;
   for (const [index, line] of lines.entries()) {
     if (fence) {
       if (fence.test(line)) fence = null;
@@ -257,16 +264,21 @@ export function analyzeMarkdown(body: string, sectionHeadings: readonly string[]
       continue;
     }
     const title = line.match(HEADING);
-    const heading = title ? { level: (title[1] as string).length, text: title[2] as string } : underlinedHeading(lines, index);
+    const heading = title
+      ? { level: (title[1] as string).length, text: title[2] as string, end: index }
+      : index > headingEnd
+        ? underlinedHeading(lines, index)
+        : null;
     if (heading) {
       const { level, text } = heading;
+      headingEnd = heading.end;
       if (sourcesLevel > 0 && level <= sourcesLevel) sourcesLevel = 0;
       if (sourcesLevel === 0 && isSourcesHeading(text)) sourcesLevel = level;
     }
     const inSources = sourcesLevel > 0;
     inSourcesLine.push(inSources);
     if (inSources) {
-      if (!heading) sourceLinks.push(...linksIn(line, index));
+      if (index > headingEnd) sourceLinks.push(...linksIn(line, index));
       masked.push(blankOut(line));
     } else masked.push(line);
   }

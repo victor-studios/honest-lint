@@ -170,6 +170,28 @@ describe("analyzeMarkdown", () => {
     expect(analysis.prose).toContain("More.");
   });
 
+  it("leaves out code whose fence starts right after a list marker", () => {
+    const { text, prose } = analyzeMarkdown("- ```js\n  game changer\n  ```\n- Item two\n  1. ~~~\n     conclusion\n     ~~~\n\nAfter.\n");
+    for (const copy of [text, prose]) {
+      expect(copy).toMatch(/Item two[\s\S]*After\./);
+      expect(copy).not.toMatch(/changer|conclusion|js/);
+    }
+  });
+
+  it("reads underlined headings after a heading, a fence or a rule, and on several lines", () => {
+    const { headings, sourceLinks, text } = analyzeMarkdown(
+      "# One\nTwo\n---\n```\ncode\n```\nThree\n===\nFour\nand more\n---\nText.\n\n***\nSources\n---\n[A](https://example.com/a)\n",
+    );
+    expect(headings).toEqual([
+      { level: 1, text: "One", line: 0 },
+      { level: 2, text: "Two", line: 1 },
+      { level: 1, text: "Three", line: 6 },
+      { level: 2, text: "Four and more", line: 8 },
+    ]);
+    expect(sourceLinks).toEqual([{ url: "https://example.com/a", name: "A", line: 16 }]);
+    expect(text).toContain("Text.");
+  });
+
   it("does not take a rule, a list or a table for an underlined heading", () => {
     const body = "Text.\n\n---\n\n- item\n---\n\n> quote\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     expect(analyzeMarkdown(body)).toMatchObject({ headings: [], hasTable: true });

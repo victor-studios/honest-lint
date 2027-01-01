@@ -91,6 +91,8 @@ describe("parseFrontmatter", () => {
     ["plain text on more lines", "text: One\n  two\n  three", { text: "One two three" }],
     ["quoted text on more lines", 'text: "One: a\n  # two"', { text: "One: a # two" }],
     ["text that starts on the next line", "text:\n  One\n  two", { text: "One two" }],
+    ["an escaped backslash at the end of a line", 'text: "One \\\\\n  two"', { text: "One \\ two" }],
+    ["comments at the left edge of an open list", "tags: [a,\n# note, with ] and a comma\n  b,\n# end\n]", { tags: ["a", "b"] }],
     ["a comment after a block text marker", "text: >- # note\n  One\n  two", { text: "One two" }],
     ["block text in a list of maps", "faq:\n  - q: >-\n      One\n      two\n    a: b", { faq: [{ q: "One two", a: "b" }] }],
     ["a list in a map", "seo:\n  tags:\n    - a\n    - b\n  n: 1", { seo: { tags: ["a", "b"], n: 1 } }],

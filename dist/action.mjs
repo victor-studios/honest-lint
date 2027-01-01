@@ -644,7 +644,7 @@ function readInline(text2) {
   return value === void 0 ? null : { value, end: pos };
 }
 function fold(text2) {
-  const joined = text2.startsWith('"') ? text2.replace(/\\\n\s*/g, "") : text2;
+  const joined = text2.startsWith('"') ? text2.replace(/\\(?:\n\s*|.)/g, (escape) => escape[1] === "\n" ? "" : escape) : text2;
   return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
 }
 function parseYaml(lines, firstLine) {
@@ -688,8 +688,8 @@ ${at(i - 1).trim()}`;
       let text3 = first;
       let found = readInline(text3);
       while (!found) {
-        const closing = i < lines.length && /^\s*[\]}]/.test(at(i));
-        const more = nextWrapped(text3, closing ? -1 : indent);
+        const atEdge = i < lines.length && /^\s*[\]}#]/.test(at(i));
+        const more = nextWrapped(text3, atEdge ? -1 : indent);
         if (more === null) fail("a list or map is not closed", start);
         text3 = more;
         found = readInline(text3);
@@ -971,13 +971,21 @@ var LIST = /^ {0,3}([-+*]|\d{1,9}[.)])\s+(.*)$/;
 var QUOTE = /^ {0,3}> ?/;
 var RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 var UNDERLINE = /^ {0,3}(=+|-+)\s*$/;
-var DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*)(`{3,}|~{3,})[^`]*$/;
-var isPlainLine = (line) => /^ {0,3}\S/.test(line) && ![HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE].some((pattern) => pattern.test(line));
+var DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*|\s*(?:[-+*]|\d{1,9}[.)])\s+)(`{3,}|~{3,})[^`]*$/;
+var matchesAny = (line, patterns) => patterns.some((pattern) => pattern.test(line));
 function underlinedHeading(lines, index) {
-  const line = lines[index];
-  const mark = lines[index + 1]?.match(UNDERLINE);
-  if (!mark || !isPlainLine(line) || lines[index - 1]?.trim()) return null;
-  return { level: mark[1].startsWith("=") ? 1 : 2, text: line.trim() };
+  const before = lines[index - 1] ?? "";
+  if (!/^ {0,3}\S/.test(lines[index])) return null;
+  if (before.trim() && !matchesAny(before, [HEADING, FENCE, RULE, UNDERLINE])) return null;
+  const text2 = [];
+  for (let end = index; end < lines.length; end += 1) {
+    const line = lines[end];
+    const mark = text2.length ? line.match(UNDERLINE) : null;
+    if (mark) return { level: mark[1].startsWith("=") ? 1 : 2, text: text2.join(" "), end };
+    if (!line.trim() || matchesAny(line, [HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE]) || isTable(line, lines[end + 1])) return null;
+    text2.push(line.trim());
+  }
+  return null;
 }
 function withoutDeepCode(lines) {
   const out = [...lines];
@@ -1037,8 +1045,8 @@ function parseBlocks(lines, offset = 0) {
     } else if (title) {
       blocks.push({ kind: "heading", level: title[1].length, text: title[2], line: lineNo });
     } else if (underlined) {
-      blocks.push({ kind: "heading", ...underlined, line: lineNo });
-      i++;
+      blocks.push({ kind: "heading", level: underlined.level, text: underlined.text, line: lineNo });
+      i = underlined.end + 1;
     } else if (RULE.test(line)) {
       blocks.push({ kind: "rule", line: lineNo });
     } else if (QUOTE.test(line)) {
@@ -1108,6 +1116,7 @@ function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
   const sourceLinks = [];
   let fence = null;
   let sourcesLevel = 0;
+  let headingEnd = -1;
   for (const [index, line] of lines.entries()) {
     if (fence) {
       if (fence.test(line)) fence = null;
@@ -1124,16 +1133,17 @@ function analyzeMarkdown(body, sectionHeadings = ["sources", "references"]) {
       continue;
     }
     const title = line.match(HEADING);
-    const heading = title ? { level: title[1].length, text: title[2] } : underlinedHeading(lines, index);
+    const heading = title ? { level: title[1].length, text: title[2], end: index } : index > headingEnd ? underlinedHeading(lines, index) : null;
     if (heading) {
       const { level, text: text3 } = heading;
+      headingEnd = heading.end;
       if (sourcesLevel > 0 && level <= sourcesLevel) sourcesLevel = 0;
       if (sourcesLevel === 0 && isSourcesHeading(text3)) sourcesLevel = level;
     }
     const inSources = sourcesLevel > 0;
     inSourcesLine.push(inSources);
     if (inSources) {
-      if (!heading) sourceLinks.push(...linksIn(line, index));
+      if (index > headingEnd) sourceLinks.push(...linksIn(line, index));
       masked.push(blankOut(line));
     } else masked.push(line);
   }
