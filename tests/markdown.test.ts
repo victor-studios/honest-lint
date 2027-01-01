@@ -199,6 +199,7 @@ describe("analyzeMarkdown", () => {
     ["a quote that ends with code", "> ```\n> code\n> ```\nSources\n---\n", true],
     ["an empty list item", "- a\n-\nSources\n---\n", true],
     ["a list item that ends with text", "- a\n\n    more\nSources\n---\n", false],
+    ["a list item that goes on at the left edge", "- a\nlazy\n\n    more\nSources\n---\n", false],
     ["a quote that ends with text", "> quote\nSources\n---\n", false],
     ["a line of = that goes on from a list", "- item\n===\nSources\n---\n", false],
   ])("after %s", (_name, body, isHeading) => {

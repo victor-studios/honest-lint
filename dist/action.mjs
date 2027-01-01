@@ -991,7 +991,7 @@ function underlinedHeadings(lines) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const fence = line.match(FENCE)?.[1];
-    if (/^\S/.test(line)) inList = false;
+    if (/^\S/.test(line) && (!open || matchesAny(line, [HEADING, FENCE, RULE]))) inList = false;
     if (!line.trim()) open = false;
     else if (fence) {
       const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
