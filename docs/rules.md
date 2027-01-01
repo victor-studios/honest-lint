@@ -487,7 +487,7 @@ The front matter could not be read. The message says what is wrong and on which 
   3  error  cannot read front matter: duplicate field title  frontmatter/valid
 ```
 
-honest-lint reads the YAML that front matter normally uses: `key: value`, quoted strings, inline lists (`[a, b]`), block lists, lists of maps, one level of nested map, and `|` / `>` block text. It does not support anchors, tags or flow maps (`{a: 1}`).
+honest-lint reads the YAML that front matter normally uses: `key: value`, quoted strings, lists and maps in block form or inline (`[a, b]`, `{a: 1}`), values that wrap onto more lines, and `|` / `>` block text. It does not support anchors or tags.
 
 TOML front matter between `+++` lines, as Hugo and Zola write it, is read too: top-level `key = value` with basic and literal strings (multi-line ones included), integers, floats, booleans, dates and times, and arrays, which may span lines. Dates are kept as written, so `date = 2026-06-01` works with the date rules. Tables (`[params]`, `[[links]]`), inline tables (`{ name = "A" }`) and dotted keys (`params.x = 1`) are not supported yet and are reported here with their line:
 

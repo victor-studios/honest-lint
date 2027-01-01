@@ -1,7 +1,7 @@
 /**
- * A small reader for the YAML that front matter actually uses: scalars, quoted strings,
- * inline lists, block lists, lists of maps, one level of nested maps, and block scalars.
- * It is not a full YAML parser. Anchors, tags, multi-document files and flow maps are not supported.
+ * A small reader for the YAML that front matter actually uses: scalars, quoted strings, lists and
+ * maps in block form or inline, values that wrap onto more lines, and block scalars.
+ * It is not a full YAML parser. Anchors, tags and multi-document files are not supported.
  *
  * TOML front matter between `+++` lines (Hugo, Zola) is read too, for the common subset: top-level
  * `key = value` with strings, numbers, booleans, dates and arrays. Tables, inline tables and dotted
@@ -36,7 +36,11 @@ function scalar(raw: string): unknown {
   const commented = text.match(/^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#.*$/);
   if (commented) text = commented[1] as string;
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
-    return text.slice(1, -1).replace(/\\(["\\nt])/g, (_, char: string) => (char === "n" ? "\n" : char === "t" ? "\t" : char));
+    return text.slice(1, -1).replace(/\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|(["\\/ nt]))/g, (_, two?: string, four?: string, char?: string) => {
+      const hex = two ?? four;
+      if (hex) return String.fromCharCode(Number.parseInt(hex, 16));
+      return char === "n" ? "\n" : char === "t" ? "\t" : (char as string);
+    });
   }
   if (text.startsWith("'") && text.endsWith("'") && text.length >= 2) return text.slice(1, -1).replace(/''/g, "'");
   // A trailing comment needs a space before the #, so URLs with fragments survive.
@@ -48,21 +52,222 @@ function scalar(raw: string): unknown {
   return plain;
 }
 
-function inlineList(text: string): unknown[] {
-  const inner = text.trim().slice(1, -1).trim();
-  if (!inner) return [];
-  // Commas inside quotes (a URL query, a title) are part of the item.
-  return (inner.match(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,]+/g) ?? []).map((item) => scalar(item)).filter((item) => item !== null);
-}
-
-function value(raw: string): unknown {
-  const text = raw.trim();
-  if (text.startsWith("[") && text.replace(/\s+#.*$/, "").endsWith("]")) return inlineList(text.replace(/\s+#.*$/, ""));
-  return scalar(text);
-}
-
+const QUOTED = /^(?:"(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*'(?!'))/;
+/** `[Name](https://example.com)`: not YAML, but people write sources this way. */
+const MARKDOWN_LINK = /^\[[^\]]*\]\([^)]*\)/;
 const indentOf = (line: string): number => line.length - line.trimStart().length;
-const KEY = /^([A-Za-z_][\w.-]*)\s*:(?:\s+(.*)|\s*)$/;
+const KEY = /^([A-Za-z_][\w.:-]*|"[^"\\]*"|'[^']*')\s*:(?:\s+(.*)|\s*)$/;
+const ITEM = /^-(?:\s+|$)/;
+const BLOCK_SCALAR = /^[|>](?:[+-]?[1-9]?|[1-9][+-])(?:\s+#.*)?$/;
+
+/** An inline list or map that starts at `text[0]`, and where it ends. Null when it is not closed. */
+function readInline(text: string): { value: unknown; end: number } | null {
+  let pos = 0;
+  const skip = (): void => {
+    while (pos < text.length && (/\s/.test(text[pos] as string) || (text[pos] === "#" && /\s/.test(text[pos - 1] ?? " ")))) {
+      if (text[pos] !== "#") pos += 1;
+      else while (pos < text.length && text[pos] !== "\n") pos += 1;
+    }
+  };
+  /** A list, a map or a scalar. A character in `stop` ends a scalar that has no quotes. */
+  const read = (stop: string, isKey = false): unknown => {
+    const open = text[pos];
+    if (open === "[" || open === "{") {
+      pos += 1;
+      const close = open === "[" ? "]" : "}";
+      const items: unknown[] = [];
+      const map: Record<string, unknown> = {};
+      for (;;) {
+        skip();
+        if (pos >= text.length) return undefined;
+        if (text[pos] === close) {
+          pos += 1;
+          return open === "[" ? items : map;
+        }
+        if (text[pos] === ",") {
+          pos += 1;
+          continue;
+        }
+        if (open === "[") {
+          const item = read(",]");
+          if (item === undefined) return undefined;
+          if (item !== null) items.push(item);
+          continue;
+        }
+        const key = read(",}", true);
+        if (key === undefined) return undefined;
+        skip();
+        map[String(key)] = null;
+        if (text[pos] !== ":") continue;
+        pos += 1;
+        skip();
+        const item = read(",}");
+        if (item === undefined) return undefined;
+        map[String(key)] = item;
+      }
+    }
+    const quoted = text.slice(pos).match(QUOTED);
+    if (quoted) {
+      pos += quoted[0].length;
+      return scalar(fold(quoted[0]));
+    }
+    if (open === '"' || open === "'") return undefined;
+    const start = pos;
+    while (pos < text.length && !stop.includes(text[pos] as string)) {
+      if (isKey && /^:(?:\s|$)/.test(text.slice(pos, pos + 2))) break;
+      if (text[pos] === "#" && /\s/.test(text[pos - 1] ?? "")) break;
+      pos += 1;
+    }
+    return scalar(fold(text.slice(start, pos)));
+  };
+  const value = read("");
+  return value === undefined ? null : { value, end: pos };
+}
+
+/** Joins a value that wraps onto more lines: a line break is a space, an empty line is a line break. */
+function fold(text: string): string {
+  // In double quotes, a backslash at the end of a line joins it to the next one.
+  const joined = text.startsWith('"') ? text.replace(/\\\n\s*/g, "") : text;
+  return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
+}
+
+/** Reads the lines of a YAML block. `firstLine` is the file line of the block's first line. */
+function parseYaml(lines: string[], firstLine: number): Pick<Frontmatter, "data" | "lines" | "itemLines"> {
+  const fieldLines: Record<string, number> = {};
+  const itemLines: Record<string, number[]> = {};
+  let i = 0;
+  const at = (index: number): string => lines[index] as string;
+  const blank = (index: number): boolean => !at(index).trim() || /^\s*#/.test(at(index));
+  const skipBlank = (): void => {
+    while (i < lines.length && blank(i)) i += 1;
+  };
+  const fail = (message: string, index: number): never => {
+    throw new FrontmatterError(`${message}: ${at(index).trim()}`, firstLine + index);
+  };
+
+  /** Adds the next line to `text` while it belongs to a value of something at `indent`. */
+  const nextWrapped = (text: string, indent: number): string | null => {
+    if (i >= lines.length || (at(i).trim() && indentOf(at(i)) <= indent)) return null;
+    i += 1;
+    return `${text}\n${at(i - 1).trim()}`;
+  };
+
+  /** The value that starts with `first` on line `i - 1` and belongs to a key or list item at `indent`. */
+  const parseValue = (first: string, indent: number): unknown => {
+    const start = i - 1;
+    if (BLOCK_SCALAR.test(first)) {
+      // | keeps line breaks, > folds them into spaces.
+      const parts: string[] = [];
+      while (i < lines.length && (!at(i).trim() || indentOf(at(i)) > indent)) {
+        parts.push(at(i).trim());
+        i += 1;
+      }
+      return first.startsWith("|") ? parts.join("\n").trim() : parts.join(" ").replace(/\s+/g, " ").trim();
+    }
+    if (/^["']/.test(first)) {
+      let text: string | null = first;
+      while (text !== null && !QUOTED.test(text)) text = nextWrapped(text, indent);
+      if (text === null) {
+        i = start + 1;
+        return scalar(first);
+      }
+      return scalar(fold(text));
+    }
+    if (/^[[{]/.test(first) && !MARKDOWN_LINK.test(first)) {
+      let text = first;
+      let found = readInline(text);
+      while (!found) {
+        // The closing bracket may stand at the left edge.
+        const closing = i < lines.length && /^\s*[\]}]/.test(at(i));
+        const more = nextWrapped(text, closing ? -1 : indent);
+        if (more === null) fail("a list or map is not closed", start);
+        text = more as string;
+        found = readInline(text);
+      }
+      if (/^\s*(?:#.*)?$/.test(text.slice(found.end))) return found.value;
+      return scalar(first);
+    }
+    let text = first;
+    while (!/\s#/.test(text)) {
+      let next = i;
+      while (next < lines.length && !at(next).trim()) next += 1;
+      if (next >= lines.length || blank(next) || indentOf(at(next)) <= indent) break;
+      if (KEY.test(at(next).trim())) fail("unexpected indented line", next);
+      while (i <= next) text = nextWrapped(text, indent) as string;
+    }
+    return scalar(fold(text));
+  };
+
+  /** What follows a key or a list item with nothing after it. */
+  const parseBelow = (indent: number, listAtSameIndent: boolean): unknown => {
+    skipBlank();
+    if (i >= lines.length) return null;
+    const line = at(i);
+    const depth = indentOf(line);
+    const isItem = ITEM.test(line.trim());
+    if (depth < indent || (depth === indent && !(listAtSameIndent && isItem))) return null;
+    if (isItem) return parseList(depth).items;
+    if (KEY.test(line.trim())) return parseMap(depth, false);
+    i += 1;
+    return parseValue(line.trim(), indent);
+  };
+
+  const parseList = (indent: number): { items: unknown[]; positions: number[] } => {
+    const items: unknown[] = [];
+    const positions: number[] = [];
+    for (;;) {
+      skipBlank();
+      if (i >= lines.length || indentOf(at(i)) < indent) break;
+      const text = at(i).trim();
+      if (indentOf(at(i)) > indent) fail("unexpected indented line", i);
+      if (!ITEM.test(text)) break;
+      positions.push(firstLine + i);
+      const content = text.replace(ITEM, "");
+      if (ITEM.test(content) || KEY.test(content)) {
+        // "- name: A" starts a map, and "- - a" a list, at the column after the dash.
+        const column = indent + text.length - content.length;
+        lines[i] = " ".repeat(column) + content;
+        items.push(ITEM.test(content) ? parseList(column).items : parseMap(column, false));
+        continue;
+      }
+      i += 1;
+      items.push(content === "" || content.startsWith("#") ? parseBelow(indent, false) : parseValue(content, indent));
+    }
+    return { items, positions };
+  };
+
+  const parseMap = (indent: number, top: boolean): Record<string, unknown> => {
+    const map: Record<string, unknown> = {};
+    for (;;) {
+      skipBlank();
+      if (i >= lines.length || indentOf(at(i)) < indent) return map;
+      const index = i;
+      if (indentOf(at(i)) > indent) fail("unexpected indented line", i);
+      const field = at(i).trim().match(KEY);
+      if (!field) {
+        fail('not a "key: value" line', i);
+        return map;
+      }
+      const key = (field[1] as string).replace(/^(["'])(.*)\1$/, "$2");
+      const rest = (field[2] ?? "").trim();
+      if (top && Object.hasOwn(map, key)) throw new FrontmatterError(`duplicate field ${key}`, firstLine + index);
+      if (top) fieldLines[key] = firstLine + index;
+      i += 1;
+      if (rest !== "" && !rest.startsWith("#")) {
+        map[key] = parseValue(rest, indent);
+        continue;
+      }
+      skipBlank();
+      if (top && i < lines.length && ITEM.test(at(i).trim())) {
+        const list = parseList(indentOf(at(i)));
+        map[key] = list.items;
+        itemLines[key] = list.positions;
+      } else map[key] = parseBelow(indent, true);
+    }
+  };
+
+  return { data: parseMap(0, true), lines: fieldLines, itemLines };
+}
 
 /** Splits a file into front matter and body. A file with no front matter returns empty data. */
 export function parseFrontmatter(source: string): Frontmatter {
@@ -75,113 +280,9 @@ export function parseFrontmatter(source: string): Frontmatter {
   const match = text.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
   if (!match) return { data: {}, body: text, bodyLine: 1, lines: {}, itemLines: {} };
 
-  const block = match[1] ?? "";
-  const lines = block === "" ? [] : block.split("\n");
-  const data: Record<string, unknown> = {};
-  const fieldLines: Record<string, number> = {};
-  const itemLines: Record<string, number[]> = {};
-  const fileLine = (index: number) => index + 2;
-  const blank = (line: string | undefined) => line === undefined || !line.trim() || /^\s*#/.test(line);
-
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i] as string;
-    if (blank(line)) {
-      i += 1;
-      continue;
-    }
-    if (indentOf(line) > 0) throw new FrontmatterError(`unexpected indented line: ${line.trim()}`, fileLine(i));
-    const field = line.match(KEY);
-    if (!field) throw new FrontmatterError(`not a "key: value" line: ${line.trim()}`, fileLine(i));
-    const key = field[1] as string;
-    const rest = (field[2] ?? "").trim();
-    if (key in data) throw new FrontmatterError(`duplicate field ${key}`, fileLine(i));
-    fieldLines[key] = fileLine(i);
-    i += 1;
-
-    if (/^[|>][+-]?$/.test(rest)) {
-      // Block scalar: | keeps line breaks, > folds them into spaces.
-      const parts: string[] = [];
-      while (i < lines.length && (blank(lines[i]) || indentOf(lines[i] as string) > 0)) {
-        parts.push((lines[i] as string).trim());
-        i += 1;
-      }
-      data[key] = rest.startsWith("|") ? parts.join("\n").trim() : parts.join(" ").replace(/\s+/g, " ").trim();
-      continue;
-    }
-    if (rest !== "" && !rest.startsWith("#")) {
-      data[key] = value(rest);
-      continue;
-    }
-
-    // Nothing after the colon: a block list, a nested map, or an empty value.
-    let next = i;
-    while (next < lines.length && blank(lines[next])) next += 1;
-    const first = lines[next];
-    if (first === undefined || (indentOf(first) === 0 && !/^-\s/.test(first))) {
-      data[key] = null;
-      continue;
-    }
-    i = next;
-    if (/^\s*-(\s|$)/.test(first)) {
-      const items: unknown[] = [];
-      const positions: number[] = [];
-      const listIndent = indentOf(first);
-      while (i < lines.length) {
-        const current = lines[i] as string;
-        if (blank(current)) {
-          i += 1;
-          continue;
-        }
-        if (indentOf(current) < listIndent || (indentOf(current) === listIndent && !/^\s*-(\s|$)/.test(current))) break;
-        if (indentOf(current) > listIndent) throw new FrontmatterError(`unexpected indented line: ${current.trim()}`, fileLine(i));
-        const content = current.trim().replace(/^-\s*/, "");
-        positions.push(fileLine(i));
-        i += 1;
-        const pair = content.match(KEY);
-        // "- https://example.com" looks like key: value to a naive reader; a URL scheme is not a key.
-        if (pair && !/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(content)) {
-          const map: Record<string, unknown> = { [pair[1] as string]: value(pair[2] ?? "") };
-          while (i < lines.length) {
-            const more = lines[i] as string;
-            if (blank(more)) {
-              i += 1;
-              continue;
-            }
-            if (indentOf(more) <= listIndent) break;
-            const inner = more.trim().match(KEY);
-            if (!inner) throw new FrontmatterError(`not a "key: value" line: ${more.trim()}`, fileLine(i));
-            map[inner[1] as string] = value(inner[2] ?? "");
-            i += 1;
-          }
-          items.push(map);
-        } else {
-          items.push(scalar(content));
-        }
-      }
-      data[key] = items;
-      itemLines[key] = positions;
-      continue;
-    }
-    const map: Record<string, unknown> = {};
-    while (i < lines.length) {
-      const current = lines[i] as string;
-      if (blank(current)) {
-        i += 1;
-        continue;
-      }
-      if (indentOf(current) === 0) break;
-      const inner = current.trim().match(KEY);
-      if (!inner) throw new FrontmatterError(`not a "key: value" line: ${current.trim()}`, fileLine(i));
-      map[inner[1] as string] = value(inner[2] ?? "");
-      i += 1;
-    }
-    data[key] = map;
-  }
-
   const consumed = match[0];
-  const bodyLine = consumed.split("\n").length;
-  return { data, body: text.slice(consumed.length), bodyLine, lines: fieldLines, itemLines };
+  const block = match[1] ?? "";
+  return { ...parseYaml(block.split("\n"), 2), body: text.slice(consumed.length), bodyLine: consumed.split("\n").length };
 }
 
 const TOML_BARE_KEY = /^[A-Za-z0-9_-]+/;

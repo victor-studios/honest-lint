@@ -30,11 +30,60 @@ export function plainInline(text: string): string {
   return output + text.slice(end);
 }
 
+const blankOut = (text: string): string => text.replace(/[^\n]/g, " ");
+
 const HEADING = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`~]*)?.*$/;
 const LIST = /^ {0,3}([-+*]|\d{1,9}[.)])\s+(.*)$/;
 const QUOTE = /^ {0,3}> ?/;
 const RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+
+/** The line under a heading written as `Title` with `=====` or `-----` below it. */
+const UNDERLINE = /^ {0,3}(=+|-+)\s*$/;
+/** A code fence inside a list item, indented with the item's text. */
+const DEEP_FENCE = /^(?: {4,}| {0,3}\t\s*)(`{3,}|~{3,})[^`]*$/;
+
+/** Ordinary text, which an underline on the next line turns into a heading. */
+const isPlainLine = (line: string): boolean =>
+  /^ {0,3}\S/.test(line) && ![HEADING, FENCE, LIST, QUOTE, RULE, UNDERLINE].some((pattern) => pattern.test(line));
+
+/** Level and text of the underlined heading that starts at `index`, if there is one. */
+function underlinedHeading(lines: readonly string[], index: number): { level: number; text: string } | null {
+  const line = lines[index] as string;
+  const mark = lines[index + 1]?.match(UNDERLINE);
+  if (!mark || !isPlainLine(line) || lines[index - 1]?.trim()) return null;
+  return { level: (mark[1] as string).startsWith("=") ? 1 : 2, text: line.trim() };
+}
+
+/** Empties code fenced inside list items. The code ends at its closing fence, or where the list does. */
+function withoutDeepCode(lines: readonly string[]): string[] {
+  const out = [...lines];
+  let fence: RegExp | null = null;
+  let close: RegExp | null = null;
+  for (const [index, line] of lines.entries()) {
+    if (fence) {
+      if (fence.test(line)) fence = null;
+      continue;
+    }
+    if (close && /^\S/.test(line)) close = null;
+    if (close) {
+      if (close.test(line)) close = null;
+      out[index] = blankOut(line);
+      continue;
+    }
+    const top = line.match(FENCE);
+    const deep = line.match(DEEP_FENCE);
+    const mark = (top?.[1] ?? deep?.[1]) as string | undefined;
+    if (!mark) continue;
+    const end = `${mark[0]}{${mark.length},}\\s*$`;
+    if (top) fence = new RegExp(`^ {0,3}${end}`);
+    else {
+      close = new RegExp(`^\\s*${end}`);
+      out[index] = blankOut(line);
+    }
+  }
+  return out;
+}
 
 const cells = (line: string): string[] =>
   line
@@ -63,6 +112,7 @@ export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
     const marker = line.match(FENCE);
     const title = line.match(HEADING);
     const item = line.match(LIST);
+    const underlined = underlinedHeading(lines, start);
     if (marker) {
       const fence = marker[1] as string;
       const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
@@ -72,6 +122,9 @@ export function parseBlocks(lines: readonly string[], offset = 0): Block[] {
       blocks.push({ kind: "code", text: code.join("\n"), line: lineNo });
     } else if (title) {
       blocks.push({ kind: "heading", level: (title[1] as string).length, text: title[2] as string, line: lineNo });
+    } else if (underlined) {
+      blocks.push({ kind: "heading", ...underlined, line: lineNo });
+      i++;
     } else if (RULE.test(line)) {
       blocks.push({ kind: "rule", line: lineNo });
     } else if (QUOTE.test(line)) {
@@ -159,8 +212,6 @@ export interface Analysis {
   sourceLinks: BodyLink[];
 }
 
-const blankOut = (text: string): string => text.replace(/[^\n]/g, " ");
-
 function linksIn(line: string, lineNo: number): BodyLink[] {
   const links: BodyLink[] = [];
   const pattern =
@@ -181,7 +232,7 @@ function linksIn(line: string, lineNo: number): BodyLink[] {
 
 /** Reads a markdown body once and returns everything the rules need. */
 export function analyzeMarkdown(body: string, sectionHeadings: readonly string[] = ["sources", "references"]): Analysis {
-  const lines = body.split("\n");
+  const lines = withoutDeepCode(body.split("\n"));
   const isSourcesHeading = (text: string) => sectionHeadings.includes(plainInline(text).trim().replace(/:$/, "").toLowerCase());
 
   // Pass 1: find fenced code and the Sources section, line by line.
@@ -206,15 +257,16 @@ export function analyzeMarkdown(body: string, sectionHeadings: readonly string[]
       continue;
     }
     const title = line.match(HEADING);
-    if (title) {
-      const level = (title[1] as string).length;
+    const heading = title ? { level: (title[1] as string).length, text: title[2] as string } : underlinedHeading(lines, index);
+    if (heading) {
+      const { level, text } = heading;
       if (sourcesLevel > 0 && level <= sourcesLevel) sourcesLevel = 0;
-      if (sourcesLevel === 0 && isSourcesHeading(title[2] as string)) sourcesLevel = level;
+      if (sourcesLevel === 0 && isSourcesHeading(text)) sourcesLevel = level;
     }
     const inSources = sourcesLevel > 0;
     inSourcesLine.push(inSources);
     if (inSources) {
-      if (!title) sourceLinks.push(...linksIn(line, index));
+      if (!heading) sourceLinks.push(...linksIn(line, index));
       masked.push(blankOut(line));
     } else masked.push(line);
   }
