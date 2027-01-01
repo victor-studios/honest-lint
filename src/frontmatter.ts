@@ -36,11 +36,13 @@ function scalar(raw: string): unknown {
   const commented = text.match(/^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#.*$/);
   if (commented) text = commented[1] as string;
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
-    return text.slice(1, -1).replace(/\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|(["\\/ nt]))/g, (_, two?: string, four?: string, char?: string) => {
-      const hex = two ?? four;
-      if (hex) return String.fromCharCode(Number.parseInt(hex, 16));
-      return char === "n" ? "\n" : char === "t" ? "\t" : (char as string);
-    });
+    return text
+      .slice(1, -1)
+      .replace(/\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|(["\\/ nt]))/g, (_, two?: string, four?: string, char?: string) => {
+        const hex = two ?? four;
+        if (hex) return String.fromCharCode(Number.parseInt(hex, 16));
+        return char === "n" ? "\n" : char === "t" ? "\t" : (char as string);
+      });
   }
   if (text.startsWith("'") && text.endsWith("'") && text.length >= 2) return text.slice(1, -1).replace(/''/g, "'");
   // A trailing comment needs a space before the #, so URLs with fragments survive.
