@@ -129,7 +129,7 @@ function readInline(text: string): { value: unknown; end: number } | null {
 /** Joins a value that wraps onto more lines: a line break is a space, an empty line is a line break. */
 function fold(text: string): string {
   // In double quotes, a backslash at the end of a line joins it to the next one.
-  const joined = text.startsWith('"') ? text.replace(/\\(?:\n\s*|.)/g, (escape) => (escape[1] === "\n" ? "" : escape)) : text;
+  const joined = text.startsWith('"') ? text.replace(/\\(?:\n\s*|.)/g, (pair) => (pair[1] === "\n" ? "" : pair)) : text;
   return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
 }
 

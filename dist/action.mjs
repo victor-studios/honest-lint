@@ -644,7 +644,7 @@ function readInline(text2) {
   return value === void 0 ? null : { value, end: pos };
 }
 function fold(text2) {
-  const joined = text2.startsWith('"') ? text2.replace(/\\(?:\n\s*|.)/g, (escape) => escape[1] === "\n" ? "" : escape) : text2;
+  const joined = text2.startsWith('"') ? text2.replace(/\\(?:\n\s*|.)/g, (pair) => pair[1] === "\n" ? "" : pair) : text2;
   return joined.replace(/[ \t]*\n(?:[ \t]*\n)*[ \t]*/g, (gap) => "\n".repeat(gap.split("\n").length - 2) || " ");
 }
 function parseYaml(lines, firstLine) {
